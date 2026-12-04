@@ -157,7 +157,7 @@ pub(in crate::platform) fn install_resources(
         }
         check_cancelled(cancelled)?;
         ensure!(
-            downloaded == size && hex::encode(digest.finalize()) == sha256,
+            downloaded == size && format!("{:x}", digest.finalize()) == sha256,
             "相容層字型 {font} 驗證失敗。"
         );
         use std::os::unix::fs::PermissionsExt;
