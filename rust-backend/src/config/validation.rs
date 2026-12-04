@@ -1,0 +1,89 @@
+use anyhow::{Context, Result, bail};
+use serde_json::Value;
+
+pub fn validate_profile_update(body: &Value, patch: bool) -> Result<Value> {
+    let mut update = body.as_object().context("設定格式無效")?.clone();
+    for (section, value) in &mut update {
+        if matches!(section.as_str(), "wine" | "protonGe") && value.is_null() {
+            continue;
+        }
+        let fields = value
+            .as_object_mut()
+            .with_context(|| format!("{section} 必須是物件"))?;
+        for (field, value) in fields.iter() {
+            let valid = match (section.as_str(), field.as_str()) {
+                ("game", "gamePath") => !patch && value.is_string(),
+                ("launcher", "developmentMode" | "enablePreRelease" | "showDalamudTab") => {
+                    !patch && value.is_boolean()
+                }
+                ("game", "region") => value.as_str() == Some("TraditionalChinese"),
+                ("launcher", "language" | "theme" | "description")
+                | ("wine" | "protonGe", "wineDebug")
+                | ("protonGe", "launchOptions")
+                | ("dalamud", "pluginRepoUrl") => value.is_string(),
+                ("launcher", "encryptedArguments" | "nonZeroExitError" | "exitWithGame")
+                | ("dalamud", "enabled" | "safeMode" | "useEntryPoint" | "useLatestPreRelease")
+                | (
+                    "wine",
+                    "metalFxSpatialEnabled"
+                    | "metal3PerformanceOverlay"
+                    | "nativeResolution"
+                    | "gameModeLoaderEnabled"
+                    | "msync"
+                    | "useHomeAlias"
+                    | "leftOptionIsAlt"
+                    | "rightOptionIsAlt"
+                    | "leftCommandIsCtrl"
+                    | "rightCommandIsCtrl"
+                    | "fsyncEnabled",
+                )
+                | (
+                    "protonGe",
+                    "dxvkHudEnabled"
+                    | "esyncEnabled"
+                    | "fsyncEnabled"
+                    | "gameModeEnabled"
+                    | "wineAlsaSpacialEnabled"
+                    | "useProtonOptiscaler"
+                    | "useProtonDiscordBridge",
+                ) => value.is_boolean(),
+                ("wine", "metalFxSpatialFactor") => value
+                    .as_f64()
+                    .is_some_and(|factor| (1.0..=4.0).contains(&factor)),
+                ("wine", "hudScale") => value.is_number(),
+                ("wine", "maxFramerate") => {
+                    value.as_i64().is_some_and(|fps| (30..=240).contains(&fps))
+                }
+                ("dalamud", "injectDelay") => value
+                    .as_i64()
+                    .is_some_and(|delay| (0..=30_000).contains(&delay)),
+                ("protonGe", "maxFramerate") => is_i32(value),
+                ("protonGe", "wineAlsaChannels") => value.is_null() || is_i32(value),
+                ("protonGe", "extraEnvironmentVariables") => value
+                    .as_object()
+                    .is_some_and(|map| map.values().all(Value::is_string)),
+                _ => false,
+            };
+            anyhow::ensure!(valid, "設定欄位不支援或值無效：{section}.{field}");
+        }
+        match section.as_str() {
+            "game" => {
+                fields.remove("gamePath");
+            }
+            "launcher" => {
+                for field in ["developmentMode", "enablePreRelease", "showDalamudTab"] {
+                    fields.remove(field);
+                }
+            }
+            "wine" | "protonGe" | "dalamud" | "discordRpc" => {}
+            _ => bail!("不支援的設定區段：{section}"),
+        }
+    }
+    Ok(Value::Object(update))
+}
+
+fn is_i32(value: &Value) -> bool {
+    value
+        .as_i64()
+        .is_some_and(|number| i32::try_from(number).is_ok())
+}

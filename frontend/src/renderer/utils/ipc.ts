@@ -19,14 +19,16 @@ type InboundMessage = {
 
 type Send = (value: OutboundMessage, shouldSend?: () => boolean) => void | Promise<void>;
 type Listener = (value: ReturnType<typeof event>) => void;
+type TauriChannel = { onmessage: (value: unknown) => void };
 
 declare global {
-  interface External {
-    sendMessage(message: string): void;
-    receiveMessage(listener: (message: string) => void): void;
-  }
-
   interface Window {
+    __TAURI__: {
+      core: {
+        Channel: new () => TauriChannel;
+        invoke: (command: 'dispatch', args: { message: OutboundMessage; channel: TauriChannel }) => Promise<void>;
+      };
+    };
     __xivtcCreateIpcClient?: (source: Window) => ReturnType<typeof createClient> | null;
   }
 }
@@ -51,10 +53,15 @@ function isInboundMessage(value: unknown): value is InboundMessage {
   }
 }
 
-const apiToken = document.querySelector<HTMLMetaElement>('meta[name="xivtc-api-token"]')?.content || '';
 const readyTimeoutMs = 10000;
 const newId = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
-const message = (value: OutboundMessage) => window.external.sendMessage(JSON.stringify({ ...value, token: apiToken }));
+
+async function invoke(message: OutboundMessage, receive: (value: unknown) => void) {
+  const { Channel, invoke: dispatch } = window.__TAURI__.core;
+  const channel = new Channel();
+  channel.onmessage = receive;
+  await dispatch('dispatch', { message, channel });
+}
 
 function event(type: string, data: unknown) {
   return { type, data: JSON.stringify(data ?? null) };
@@ -76,7 +83,7 @@ function createClient(send: Send, clientId = newId()) {
   let released = false;
 
   const notify = (value: OutboundMessage, shouldSend?: () => boolean) => {
-    try { Promise.resolve(send(value, shouldSend)).catch(() => {}); } catch { /* 頁面卸載時原生橋接可能已移除。 */ }
+    try { Promise.resolve(send(value, shouldSend)).catch(() => {}); } catch { /* 頁面卸載時 Tauri IPC 可能已關閉。 */ }
   };
   const cancel = (id: string) => notify({ type: 'cancel', id, clientId });
   const fail = (error: Error) => {
@@ -224,7 +231,7 @@ function isSettingsFrame() {
 
 let client: ReturnType<typeof createClient>;
 if (window.parent !== window) {
-  if (!isSettingsFrame()) throw new Error('只有設定頁 iframe 可以使用 IPC 橋接。');
+  if (!isSettingsFrame()) throw new Error('只有設定頁 iframe 可以使用 Tauri IPC。');
   const child = window.parent.__xivtcCreateIpcClient?.(window);
   if (!child) throw new Error('設定頁的 IPC 父頁通道尚未就緒。');
   client = child;
@@ -236,8 +243,26 @@ if (window.parent !== window) {
     readyResolve = resolve;
     readyReject = reject;
   });
-  const queue: Send = (value, shouldSend = () => true) => ready.then(() => {
-    if (shouldSend()) message(value);
+  function receive(data: unknown) {
+    if (!isInboundMessage(data)) return;
+    if (data.type === 'ready' && data.id === readyId && data.clientId === topClient.clientId) {
+      readyResolve?.();
+      return;
+    }
+    clients.get(data.clientId)?.receive(data);
+  }
+  const queue: Send = (message, shouldSend = () => true) => ready.then(async () => {
+    if (!shouldSend()) return;
+    try {
+      await invoke(message, receive);
+    } catch (error) {
+      const { type, id, clientId } = message;
+      if (type !== 'request' && type !== 'stream') return;
+      receive({
+        type: type === 'stream' ? 'end' : 'response',
+        id, clientId, status: 500, data: { message: String(error) }
+      });
+    }
   });
   const topClient = createClient(queue);
   const readyId = newId();
@@ -256,17 +281,6 @@ if (window.parent !== window) {
     return child;
   };
 
-  window.external.receiveMessage(raw => {
-    let data: unknown;
-    try { data = JSON.parse(raw); } catch { return; }
-    if (!isInboundMessage(data)) return;
-    if (data.type === 'ready' && data.id === readyId && data.clientId === topClient.clientId) {
-      readyResolve?.();
-      return;
-    }
-    clients.get(data.clientId)?.receive(data);
-  });
-
   const timeout = setTimeout(() => readyReject(new Error('IPC 初始化逾時')), readyTimeoutMs);
   ready.then(
     () => clearTimeout(timeout),
@@ -275,7 +289,9 @@ if (window.parent !== window) {
       clients.forEach(value => value.fail(error));
     }
   );
-  message({ type: 'ready', id: readyId, clientId: topClient.clientId });
+  invoke({ type: 'ready', id: readyId, clientId: topClient.clientId }, receive).catch(error => {
+    readyReject(new Error(String(error)));
+  });
   client = topClient;
 }
 

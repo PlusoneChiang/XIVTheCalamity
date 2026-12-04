@@ -3,27 +3,24 @@ use std::{ffi::OsString, fs, path::Path, process::Command, thread, time::Duratio
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 
-pub(super) enum Mode<'a> {
+use super::paths::Paths;
+
+pub(crate) enum Mode<'a> {
     EntryPoint(&'a Path, Vec<OsString>),
     Inject(u32),
 }
 
-pub(super) fn command(
+pub(crate) fn command(
     data: &Path,
     profile: &Path,
     mode: Mode<'_>,
     config: &Value,
 ) -> Result<Command> {
     let settings = &config["dalamud"];
-    let common = data.join("dalamud");
-    let channel = if settings["useLatestPreRelease"].as_bool().unwrap_or(false) {
-        "dev"
-    } else {
-        "release"
-    };
-    let hook = common.join("hooks").join(channel);
+    let paths = Paths::new(data);
+    let hook = paths.channel(settings["useLatestPreRelease"].as_bool().unwrap_or(false));
     let injector = hook.join("Dalamud.Injector.exe");
-    let runtime = common.join("runtime");
+    let runtime = paths.runtime;
     ensure!(
         injector.is_file() && runtime.is_dir(),
         "尚未安裝此通道的 Dalamud 或執行環境。"
@@ -48,7 +45,7 @@ pub(super) fn command(
     let profile = profile.join("dalamud");
     let conf = profile.join("config");
     let plugins = profile.join("installedPlugins");
-    let assets = common.join("assets/dev");
+    let assets = paths.assets.join("dev");
     let logs = data.join("logs/dalamud");
     for directory in [&conf, &plugins, &logs] {
         fs::create_dir_all(directory)?;
@@ -131,12 +128,13 @@ pub(super) fn command(
         ensure_symlink(&prefix.join("drive_c/Program Files/dotnet"), &runtime, data)?;
         #[cfg(target_os = "macos")]
         let mut command = if entrypoint {
-            super::platform::command(data, config, &injector, argv)?
+            crate::platform::command(data, config, &injector, argv)?
         } else {
-            super::environment::wine_command(data, config, &injector, argv)?
+            crate::platform::environment::wine_command(data, config, &injector, argv)?
         };
         #[cfg(target_os = "linux")]
-        let mut command = super::environment::wine_command(data, config, &injector, argv)?;
+        let mut command =
+            crate::platform::environment::wine_command(data, config, &injector, argv)?;
         command.envs([
             ("DOTNET_EnableWriteXorExecute", "0"),
             ("COMPlus_EnableAlternateStackCheck", "0"),
@@ -150,12 +148,12 @@ pub(super) fn command(
     Ok(command)
 }
 
-pub(super) fn set_runtime_environment(
+pub(crate) fn set_runtime_environment(
     command: &mut Command,
     data: &Path,
     config: &Value,
 ) -> Result<()> {
-    let runtime = platform_path(&data.join("dalamud/runtime"))?;
+    let runtime = platform_path(&Paths::new(data).runtime)?;
     command
         .env("DALAMUD_RUNTIME", &runtime)
         .env("DOTNET_ROOT", &runtime);
@@ -175,7 +173,7 @@ fn injection_delay(settings: &Value) -> u64 {
         .unwrap_or(5000)
 }
 
-pub(super) fn inject(data: &Path, profile: &Path, config: &Value, child_id: u32) -> Result<()> {
+pub(crate) fn inject(data: &Path, profile: &Path, config: &Value, child_id: u32) -> Result<()> {
     #[cfg(windows)]
     let pid = child_id;
     #[cfg(unix)]
@@ -223,7 +221,7 @@ pub(super) fn inject(data: &Path, profile: &Path, config: &Value, child_id: u32)
 fn query_wine_game_pid(data: &Path, config: &Value) -> Result<Option<u32>> {
     use std::{io::Read, process::Stdio, time::Instant};
     let mut output = tempfile::tempfile()?;
-    let mut debugger = super::environment::wine_command(
+    let mut debugger = crate::platform::environment::wine_command(
         data,
         config,
         Path::new("winedbg"),

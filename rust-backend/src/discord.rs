@@ -215,7 +215,7 @@ mod macos {
         executable: &OsStr,
         args: impl IntoIterator<Item = impl Into<OsString>>,
     ) -> Result<std::process::Command> {
-        crate::game::environment::wine_command(
+        crate::platform::environment::wine_command(
             root,
             &serde_json::json!({}),
             Path::new(executable),

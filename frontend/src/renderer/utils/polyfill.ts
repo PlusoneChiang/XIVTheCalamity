@@ -178,7 +178,7 @@ function installBridge() {
               const evt = JSON.parse(e.data);
               eventListeners.get(evt.eventName)?.forEach(cb => cb(evt.data));
             } catch (err) {
-              console.error('[PhotinoBridge] Error parsing event:', err);
+              console.error('[Tauri IPC] Error parsing event:', err);
             }
           };
         }

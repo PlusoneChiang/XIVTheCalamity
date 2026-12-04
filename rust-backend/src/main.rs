@@ -8,10 +8,10 @@ mod desktop;
 fn main() {
     #[cfg(target_os = "macos")]
     {
-        use xivthecalamity::{config, game};
+        use xivthecalamity::{config, platform};
         let alias = (|| -> anyhow::Result<_> {
             let root = config::root()?;
-            game::prepare_home_alias(&config::load(&root, &config::active(&root)?)?)
+            platform::prepare_home_alias(&config::load(&root, &config::active(&root)?)?)
         })();
         match alias {
             Ok(Some((home, alias))) => {

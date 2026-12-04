@@ -1,6 +1,14 @@
 # Rust 桌面後端
 
-Rust／Tauri 2 和既有 C#／Photino 共用 `frontend/` 的登入頁與設定頁。`backend/src/XIVTheCalamity` 是桌面行為基準。舊的 `XIVTheCalamity.Api.NativeAOT` 獨立 HTTP 主機不在目前方案與發版流程內，Rust 版使用 Tauri IPC。
+`frontend/` 的登入頁與設定頁直接使用 Tauri 2 的 `invoke` 和 `Channel` 呼叫 Rust。設定頁若透過 iframe 開啟，會沿用父頁的 IPC 通道。`backend/src/XIVTheCalamity` 保留為 C# 版的行為參考。
+
+| 目錄 | 職責 |
+| --- | --- |
+| `src/desktop/` | Tauri 視窗、IPC、命令與啟動器自動更新 |
+| `src/config/` | 設定檔、全域設定、驗證與本機儲存 |
+| `src/game/` | 帳號驗證、遊戲啟動與程序、版本更新和 ZiPatch |
+| `src/platform/` | Wine／Proton 環境與平台專用實作，包括 macOS Game Mode Loader |
+| `src/dalamud/` | Dalamud 路徑、版本查詢、安裝與注入 |
 
 從儲存庫根目錄執行：
 

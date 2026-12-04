@@ -1,66 +1,9 @@
-mod auth;
-mod dalamud;
-pub mod environment;
-#[cfg(target_os = "macos")]
-mod game_mode;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-mod platform;
-
-pub use auth::{LoginError, login, login_client};
-
-use std::{
-    ffi::OsString,
-    fs,
-    path::{Path, PathBuf},
-    process::Child,
-};
+use std::{ffi::OsString, fs, path::Path, process::Child};
 
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 
-#[cfg(target_os = "macos")]
-pub fn prepare_home_alias(config: &Value) -> Result<Option<(PathBuf, PathBuf)>> {
-    if config["wine"]["useHomeAlias"].as_bool() != Some(true) {
-        return Ok(None);
-    }
-    let home = dirs::home_dir().context("找不到使用者家目錄。")?;
-    let alias = PathBuf::from(format!("/tmp/xivtc-home-{}", unsafe { libc::getuid() }));
-    match std::os::unix::fs::symlink(&home, &alias) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            ensure!(
-                fs::read_link(&alias).ok().as_ref() == Some(&home),
-                "Home Alias 路徑已被其他檔案或連結占用：{}",
-                alias.display()
-            );
-        }
-        Err(error) => return Err(error).context("無法建立 Home Alias。"),
-    }
-    Ok(Some((home, alias)))
-}
-
-#[cfg(target_os = "macos")]
-fn home_alias() -> Option<(PathBuf, PathBuf)> {
-    Some((
-        std::env::var_os("XIV_REAL_HOME")?.into(),
-        std::env::var_os("XIV_HOME_ALIAS")?.into(),
-    ))
-}
-
-#[cfg(target_os = "macos")]
-fn effective_path(path: &Path, _: &Value) -> Result<PathBuf> {
-    if let Some((real, alias)) = home_alias()
-        && let Ok(relative) = path.strip_prefix(real)
-    {
-        return Ok(alias.join(relative));
-    }
-    Ok(path.to_path_buf())
-}
-
-#[cfg(not(target_os = "macos"))]
-fn effective_path(path: &Path, _: &Value) -> Result<PathBuf> {
-    Ok(path.to_path_buf())
-}
+use crate::{dalamud::inject as dalamud, platform};
 
 fn game_args(session: &str, config_dir: &Path, use_wine: bool) -> Result<Vec<OsString>> {
     let config_dir = config_dir
@@ -92,11 +35,11 @@ pub fn launch(game_path: &Path, data_dir: &Path, config: &Value, body: &Value) -
         .and_then(Value::as_str)
         .filter(|session| !session.is_empty())
         .context("缺少遊戲工作階段。")?;
-    let working_dir = effective_path(game_path, config)?.join("game");
+    let working_dir = platform::effective_path(game_path, config)?.join("game");
     let exe = working_dir.join("ffxiv_dx11.exe");
     ensure!(exe.is_file(), "找不到遊戲執行檔 {}", exe.display());
 
-    let data_dir = effective_path(data_dir, config)?;
+    let data_dir = platform::effective_path(data_dir, config)?;
     let profile = match config["activeProfile"].as_str() {
         Some(name) => name.to_owned(),
         None => crate::config::active(&data_dir)?,

@@ -6,7 +6,6 @@
 // Import utilities
 import { requireElement } from '../../utils/dom.ts';
 import type { AppConfig, ConfigChanged, GlobalConfig, LoginData } from '../../utils/contracts.ts';
-import './resizeWindow.ts';
 import '../../utils/polyfill.ts';
 import { openEventStream } from '../../utils/ipc.ts';
 import { toHex } from '../../utils/encoding.ts';
@@ -67,7 +66,7 @@ async function init() {
   const platformClass = platform === 'darwin' ? 'platform-darwin' : (platform === 'win32' ? 'platform-windows' : 'platform-linux');
   document.body.classList.add(platformClass);
 
-  // macOS 專用：監聽標題列 mousedown 動作並通知 C# 進行原生視窗拖曳
+  // macOS 透過 Tauri 啟動原生視窗拖曳。
   if (platform === 'darwin') {
     const titleBar = document.querySelector('.title-bar');
     if (titleBar) {
