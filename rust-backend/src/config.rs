@@ -91,7 +91,7 @@ pub fn defaults() -> Value {
     json!({
         "game": {"gamePath":"", "region":"TraditionalChinese"},
         "launcher":{"language":"zh-TW","theme":"dark","encryptedArguments":true,"nonZeroExitError":true,"exitWithGame":true,"description":""},
-        "wine": if cfg!(target_os = "macos") { json!({"metalFxSpatialFactor":2.0,"hudScale":1.0,"maxFramerate":60,"msync":true}) } else { Value::Null },
+        "wine": if cfg!(target_os = "macos") { json!({"metalFxSpatialFactor":2.0,"hudScale":1.0,"maxFramerate":60,"msync":true,"gameModeLoaderEnabled":true}) } else { Value::Null },
         "protonGe": if cfg!(target_os = "linux") { json!({"esyncEnabled":true,"fsyncEnabled":true,"launchOptions":"%command%"}) } else { Value::Null },
         "dalamud":{"enabled":false,"injectDelay":5000,"useEntryPoint":true,"pluginRepoUrl":MANAGED_PLUGIN_REPO_URL}
     })
@@ -128,9 +128,12 @@ pub fn load(root: &Path, profile: &str) -> Result<Value> {
     effective_config(root, stored)
 }
 
-fn effective_config(root: &Path, stored: Value) -> Result<Value> {
+fn effective_config(root: &Path, mut stored: Value) -> Result<Value> {
     let mut config = defaults();
     anyhow::ensure!(stored.is_object(), "設定檔格式無效");
+    if cfg!(target_os = "macos") && stored["wine"].is_null() {
+        stored.as_object_mut().unwrap().remove("wine");
+    }
     merge(&mut config, stored);
     let global = global(root)?;
     for section in ["game", "launcher"] {
@@ -178,6 +181,7 @@ pub fn validate_profile_update(body: &Value, patch: bool) -> Result<Value> {
                     "metalFxSpatialEnabled"
                     | "metal3PerformanceOverlay"
                     | "nativeResolution"
+                    | "gameModeLoaderEnabled"
                     | "msync"
                     | "useHomeAlias"
                     | "leftOptionIsAlt"
@@ -409,6 +413,33 @@ mod tests {
             assert_eq!(saved["wineCompat"]["leftOptionIsAlt"], true);
             assert_eq!(load(root, "default").unwrap()["dalamud"]["enabled"], true);
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_game_mode_loader_defaults_on_and_can_be_disabled() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path();
+        let file = root.join("config.json");
+        for old_config in [json!({}), json!({"wine":null})] {
+            write(&file, &old_config).unwrap();
+            assert_eq!(
+                load(root, "default").unwrap()["wine"]["gameModeLoaderEnabled"],
+                true
+            );
+        }
+        let update =
+            validate_profile_update(&json!({"wine":{"gameModeLoaderEnabled":false}}), false)
+                .unwrap();
+        save_profile_update(root, "default", update, false).unwrap();
+        assert_eq!(
+            load(root, "default").unwrap()["wine"]["gameModeLoaderEnabled"],
+            false
+        );
+        assert!(
+            validate_profile_update(&json!({"wine":{"gameModeLoaderEnabled":"false"}}), false)
+                .is_err()
+        );
     }
 
     #[test]

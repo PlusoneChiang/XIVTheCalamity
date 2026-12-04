@@ -241,6 +241,9 @@ function populateForm(config: AppConfig | null, applyVisuals = false) {
   }
   
   // Wine settings
+  const gameModeLoader = config.wine?.gameModeLoaderEnabled;
+  requireElement('#gameModeLoaderGroup').classList.toggle('hidden', typeof gameModeLoader !== 'boolean');
+  requireElement<HTMLInputElement>('#gameModeLoaderEnabled').checked = gameModeLoader === true;
   if (config.wine) {
     console.log('[Settings] Populating Wine settings:', JSON.stringify(config.wine));
     requireElement<HTMLInputElement>('#metalFxEnabled').checked = config.wine.metalFxSpatialEnabled || false;
@@ -304,6 +307,9 @@ function collectFormData() {
       metal3PerformanceOverlay: requireElement<HTMLInputElement>('#hudEnabled').checked,
       hudScale: parseFloat(requireElement<HTMLInputElement>('#hudScale').value),
       nativeResolution: requireElement<HTMLInputElement>('#nativeResolution').checked,
+      ...(currentPlatform === 'darwin' && typeof currentConfig?.wine?.gameModeLoaderEnabled === 'boolean'
+        ? { gameModeLoaderEnabled: requireElement<HTMLInputElement>('#gameModeLoaderEnabled').checked }
+        : {}),
       maxFramerate: parseInt(requireElement<HTMLInputElement>('#maxFramerate').value),
       fsyncEnabled: requireElement<HTMLInputElement>('#fsyncEnabled').checked,
       msync: requireElement<HTMLInputElement>('#msyncEnabled').checked,

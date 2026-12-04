@@ -21,6 +21,7 @@ export type WineConfig = {
   metal3PerformanceOverlay?: boolean;
   hudScale?: number;
   nativeResolution?: boolean;
+  gameModeLoaderEnabled?: boolean;
   maxFramerate?: number;
   msync?: boolean;
   wineDebug?: string;

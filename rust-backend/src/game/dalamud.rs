@@ -89,6 +89,8 @@ pub(super) fn command(
             OsString::from("--no-3rd-plugin"),
         ]);
     }
+    #[cfg(target_os = "macos")]
+    let entrypoint = matches!(mode, Mode::EntryPoint(..));
     if let Mode::EntryPoint(_, args) = mode {
         argv.push("--".into());
         argv.extend(args);
@@ -127,6 +129,13 @@ pub(super) fn command(
         }
         #[cfg(target_os = "macos")]
         ensure_symlink(&prefix.join("drive_c/Program Files/dotnet"), &runtime, data)?;
+        #[cfg(target_os = "macos")]
+        let mut command = if entrypoint {
+            super::platform::command(data, config, &injector, argv)?
+        } else {
+            super::environment::wine_command(data, config, &injector, argv)?
+        };
+        #[cfg(target_os = "linux")]
         let mut command = super::environment::wine_command(data, config, &injector, argv)?;
         command.envs([
             ("DOTNET_EnableWriteXorExecute", "0"),

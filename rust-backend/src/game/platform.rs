@@ -18,6 +18,22 @@ pub(super) fn command(
         prefix.join("drive_c").is_dir(),
         "尚未初始化 Wine 相容層目錄。"
     );
+    #[cfg(target_os = "macos")]
+    {
+        if config["wine"]["gameModeLoaderEnabled"].as_bool() == Some(false) {
+            return build(data_dir, config, exe, &prefix, arguments);
+        }
+        let wine = wine_root(data_dir);
+        let loader = match super::game_mode::prepare(data_dir, &wine) {
+            Ok(loader) => Some(loader),
+            Err(error) => {
+                eprintln!("無法準備 macOS 遊戲模式，將沿用一般 Wine 啟動：{error:#}");
+                None
+            }
+        };
+        build_macos(data_dir, config, exe, &prefix, arguments, loader.as_deref())
+    }
+    #[cfg(target_os = "linux")]
     build(data_dir, config, exe, &prefix, arguments)
 }
 
@@ -29,8 +45,22 @@ pub(super) fn build(
     prefix: &Path,
     args: Vec<OsString>,
 ) -> Result<Command> {
+    build_macos(data_dir, config, exe, prefix, args, None)
+}
+
+#[cfg(target_os = "macos")]
+fn build_macos(
+    data_dir: &Path,
+    config: &Value,
+    exe: &Path,
+    prefix: &Path,
+    args: Vec<OsString>,
+    game_loader: Option<&Path>,
+) -> Result<Command> {
     let wine = wine_root(data_dir);
-    let executable = wine.join("bin/wine");
+    let executable = game_loader
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| wine.join("bin/wine"));
     ensure!(
         executable.is_file(),
         "找不到 Wine 執行檔 {}",
@@ -39,6 +69,11 @@ pub(super) fn build(
 
     let lib = wine.join("lib");
     let mut command = Command::new(executable);
+    if let Some(loader) = game_loader {
+        command
+            .env("WINELOADER", loader)
+            .env("WINESERVER", wine.join("bin/wineserver"));
+    }
     command
         .arg(exe)
         .args(args)

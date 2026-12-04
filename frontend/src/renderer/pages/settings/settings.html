@@ -185,6 +185,13 @@
               <input type="number" id="maxFramerate" min="30" max="240" step="10" value="60">
               <p class="help-text" data-i18n="settings.wine.max_framerate_help">限制最高 FPS (30-240)</p>
             </div>
+            <div id="gameModeLoaderGroup" class="full-width platform-darwin hidden">
+              <label>
+                <input type="checkbox" id="gameModeLoaderEnabled" aria-describedby="gameModeLoaderHelp">
+                <span data-i18n="settings.wine.game_mode_loader">啟用 Game Mode Loader</span>
+              </label>
+              <p id="gameModeLoaderHelp" class="help-text" data-i18n="settings.wine.game_mode_loader_help">只有啟用 Loader 且遊戲進入 macOS 原生全螢幕時，Game Mode 才會啟用。設定於下次啟動遊戲時生效。</p>
+            </div>
           </div>
         </div>
 
