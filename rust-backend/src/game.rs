@@ -115,6 +115,18 @@ pub fn launch(game_path: &Path, data_dir: &Path, config: &Value, body: &Value) -
     } else {
         let mut direct = direct_command(&data_dir, config, &exe, args)?;
         direct.current_dir(working_dir);
+        if dalamud_enabled {
+            // 傳統注入的 Dalamud.Boot 在遊戲程序內載入 .NET。
+            dalamud::set_runtime_environment(&mut direct, &data_dir, config)?;
+            #[cfg(unix)]
+            direct.env("DOTNET_EnableWriteXorExecute", "0");
+            #[cfg(target_os = "linux")]
+            direct.envs([
+                ("DALAMUD_FORCE_MINHOOK", "true"),
+                ("COMPlus_EnableAlternateStackCheck", "0"),
+                ("COMPlus_gcAllowVeryLargeObjects", "1"),
+            ]);
+        }
         direct
     };
     fs::create_dir_all(&user_dir).context("無法建立遊戲設定目錄。")?;

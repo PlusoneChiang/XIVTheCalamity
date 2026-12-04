@@ -136,18 +136,27 @@ pub(super) fn command(
         command
     };
 
-    let runtime = platform_path(&runtime)?;
+    set_runtime_environment(&mut command, data, config)?;
+    command.current_dir(&hook);
+    Ok(command)
+}
+
+pub(super) fn set_runtime_environment(
+    command: &mut Command,
+    data: &Path,
+    config: &Value,
+) -> Result<()> {
+    let runtime = platform_path(&data.join("dalamud/runtime"))?;
     command
-        .current_dir(&hook)
         .env("DALAMUD_RUNTIME", &runtime)
         .env("DOTNET_ROOT", &runtime);
-    if let Some(repo) = settings["pluginRepoUrl"]
+    if let Some(repo) = config["dalamud"]["pluginRepoUrl"]
         .as_str()
         .filter(|url| !url.trim().is_empty())
     {
         command.env("DALAMUD_MAIN_REPO_URL", repo);
     }
-    Ok(command)
+    Ok(())
 }
 
 fn injection_delay(settings: &Value) -> u64 {
@@ -306,6 +315,29 @@ mod tests {
             None
         );
         assert_eq!(wine_game_pid(" 000000ac 0 'other_ffxiv_dx11.exe'"), None);
+    }
+
+    #[test]
+    fn runtime_environment_reaches_the_target_command() {
+        let mut command = Command::new("ffxiv_dx11.exe");
+        let data = Path::new("/tmp/Data With Spaces");
+        let config =
+            serde_json::json!({"dalamud":{"pluginRepoUrl":"https://example.com/repo.json"}});
+        set_runtime_environment(&mut command, data, &config).unwrap();
+        let runtime = platform_path(&data.join("dalamud/runtime")).unwrap();
+        let env = command
+            .get_envs()
+            .collect::<std::collections::HashMap<_, _>>();
+        for name in ["DALAMUD_RUNTIME", "DOTNET_ROOT"] {
+            assert_eq!(
+                env[std::ffi::OsStr::new(name)],
+                Some(std::ffi::OsStr::new(&runtime))
+            );
+        }
+        assert_eq!(
+            env[std::ffi::OsStr::new("DALAMUD_MAIN_REPO_URL")],
+            Some(std::ffi::OsStr::new("https://example.com/repo.json"))
+        );
     }
 
     #[test]
