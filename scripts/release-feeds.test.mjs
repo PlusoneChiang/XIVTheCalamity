@@ -44,13 +44,27 @@ test('升版同步三個檔案，Cargo 失敗時恢復原版號', (t) => {
   assert.deepEqual(files.map((file) => readFileSync(file, 'utf8')), updated);
 });
 
-test('三平台更新套件必須都有非空簽章', (t) => {
+test('準備更新資訊時驗證三平台簽章並擷取指定版本的說明', (t) => {
   const scratch = mkdtempSync(join(tmpdir(), 'release-feeds-'));
   t.after(() => rmSync(scratch, { recursive: true, force: true }));
-  const version = JSON.parse(readFileSync(new URL('../backend/tauri.conf.json', import.meta.url))).version;
+  const version = '3.0.0-beta.1';
   const tag = `v${version}`;
+  const backend = join(scratch, 'backend');
+  const scripts = join(scratch, 'scripts');
+  const fixture = join(scripts, 'release-feeds.mjs');
+  mkdirSync(backend);
+  mkdirSync(scripts);
+  copyFileSync(script, fixture);
+  writeFileSync(join(backend, 'Cargo.toml'), `[package]\nversion = "${version}"\n`);
+  writeFileSync(join(backend, 'tauri.conf.json'), JSON.stringify({ version }));
+  const changelog = join(scratch, 'RELEASE_NOTES.md');
+  const notes = '#### 🇹🇼 zh-TW\n- 更新說明\n\n#### 🇺🇸 English\n- Release notes';
+  writeFileSync(changelog, ['# Release Notes', '', `## ${tag}0`, '- 另一個測試版', '', `## ${tag}`,
+    notes, '', '## v2.4.0', '- 舊版說明', ''].join('\n').replaceAll('\n', '\r\n'));
   const artifacts = join(scratch, 'artifacts');
   const output = join(scratch, 'output');
+  const manifestPath = join(output, 'manifest.json');
+  const notesPath = join(output, 'release-notes.md');
   const assets = ['Launcher.app.tar.gz', 'Launcher.AppImage', 'Launcher-setup.exe'];
   for (const [index, asset] of assets.entries()) {
     const directory = join(artifacts, String(index));
@@ -58,12 +72,21 @@ test('三平台更新套件必須都有非空簽章', (t) => {
     writeFileSync(join(directory, asset), '測試套件');
     writeFileSync(join(directory, `${asset}.sig`), `簽章 ${index}\n`);
   }
-  assert.equal(run('validate', tag).status, 0);
-  assert.equal(run('validate', 'v01.0.0').status, 1);
-  const prepared = run('prepare', tag, repository, artifacts, output);
+  function runFixture(...args) {
+    return spawnSync(process.execPath, [fixture, ...args], { encoding: 'utf8' });
+  }
+  function prepare(directory = output) {
+    return runFixture('prepare', tag, repository, artifacts, directory);
+  }
+
+  assert.equal(runFixture('validate', tag).status, 0);
+  assert.equal(runFixture('validate', 'v01.0.0').status, 1);
+  const prepared = prepare();
   assert.equal(prepared.status, 0, prepared.stderr);
-  const manifest = JSON.parse(readFileSync(join(output, 'manifest.json')));
+  const manifest = JSON.parse(readFileSync(manifestPath));
   assert.equal(manifest.version, version);
+  assert.equal(manifest.notes, notes);
+  assert.equal(readFileSync(notesPath, 'utf8'), `${notes}\n`);
   const platforms = ['darwin-aarch64', 'linux-x86_64', 'windows-x86_64'];
   for (const [index, platform] of platforms.entries()) {
     assert.deepEqual(manifest.platforms[platform], {
@@ -71,8 +94,17 @@ test('三平台更新套件必須都有非空簽章', (t) => {
       signature: `簽章 ${index}`,
     });
   }
+
+  for (const contents of [`## ${tag}\n\n## v2.4.0\n- 舊版說明`, '## v2.4.0\n- 舊版說明']) {
+    writeFileSync(changelog, contents);
+    const preparedWithoutNotes = prepare();
+    assert.equal(preparedWithoutNotes.status, 0, preparedWithoutNotes.stderr);
+    assert.equal(Object.hasOwn(JSON.parse(readFileSync(manifestPath)), 'notes'), false);
+    assert.equal(readFileSync(notesPath, 'utf8'), '');
+  }
+
   rmSync(join(artifacts, '2', `${assets[2]}.sig`));
-  assert.equal(run('prepare', tag, repository, artifacts, join(scratch, 'invalid')).status, 1);
+  assert.equal(prepare(join(scratch, 'invalid')).status, 1);
   assert.equal(existsSync(join(scratch, 'invalid', 'manifest.json')), false);
 });
 

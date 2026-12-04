@@ -11,6 +11,7 @@ const platformSuffixes = {
 const cargoPath = new URL('../backend/Cargo.toml', import.meta.url);
 const lockPath = new URL('../backend/Cargo.lock', import.meta.url);
 const tauriPath = new URL('../backend/tauri.conf.json', import.meta.url);
+const releaseNotesPath = new URL('../RELEASE_NOTES.md', import.meta.url);
 const packageSection = /^\[package\]\s*\r?\n([^[]+)/m;
 const packageVersion = /^(version[ \t]*=[ \t]*")([^"\r\n]+)(")/m;
 
@@ -96,6 +97,19 @@ function validate(tag) {
   }
 }
 
+function releaseNotesFor(tag) {
+  let contents;
+  try {
+    contents = readFileSync(releaseNotesPath, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return '';
+    throw error;
+  }
+  const section = contents.replaceAll('\r\n', '\n').split(/^##[ \t]+(?=v\d)/m)
+    .slice(1).find((entry) => entry.split('\n', 1)[0].trimEnd() === tag);
+  return section?.slice(tag.length).trim() ?? '';
+}
+
 function prepare(tag, repository, artifactDir, outputDir) {
   validate(tag);
   const version = tag.slice(1);
@@ -116,8 +130,12 @@ function prepare(tag, repository, artifactDir, outputDir) {
     platforms[platform] = { signature, url: new URL(encodeURIComponent(basename(asset)), releaseUrl).href };
   }
 
+  const notes = releaseNotesFor(tag);
   mkdirSync(outputDir, { recursive: true });
-  writeManifest(join(outputDir, 'manifest.json'), { version, pub_date: new Date().toISOString(), platforms });
+  writeFileSync(join(outputDir, 'release-notes.md'), notes ? `${notes}\n` : '');
+  writeManifest(join(outputDir, 'manifest.json'), {
+    version, notes: notes || undefined, pub_date: new Date().toISOString(), platforms,
+  });
 }
 
 function promote(tag, manifestPath, feedDir) {

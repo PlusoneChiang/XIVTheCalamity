@@ -260,11 +260,54 @@ jobs:
             mv "$stage/manifest.json" "$stage/$feed"
             assets=()
             while IFS= read -r -d '' asset; do assets+=("$asset"); done < <(find "$artifacts" -type f -print0)
+
+            previous_tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name' 2>/dev/null) || previous_tag=
+            generate_args=("repos/$GITHUB_REPOSITORY/releases/generate-notes" -f "tag_name=$tag" --jq '.body')
+            generated_notes=
+            if [[ -n "$previous_tag" && "$previous_tag" != "$tag" ]]; then
+              generated_notes=$(gh api "${generate_args[@]}" -f "previous_tag_name=$previous_tag" 2>/dev/null) || generated_notes=
+            fi
+            if [[ -z "$generated_notes" ]]; then
+              generated_notes=$(gh api "${generate_args[@]}" 2>/dev/null) || generated_notes=
+            fi
+
+            {
+              if [[ -s "$stage/release-notes.md" ]]; then
+                cat "$stage/release-notes.md"
+                printf '\n---\n\n'
+              fi
+              if [[ -n "$generated_notes" ]]; then
+                printf '%s\n\n---\n\n' "$generated_notes"
+              fi
+              cat <<'GUIDE'
+          ## 📥 下載指南 / Download Guide
+
+          | 平台 Platform | 檔案 File | 安裝方式 Installation |
+          |---|---|---|
+          | macOS（Apple Silicon） | `*_aarch64.dmg` | 開啟 DMG，將 `XIVTheCalamity.app` 拖到「應用程式」。 |
+          | Linux（x64） | `*_amd64.AppImage` | 使用 `chmod +x *.AppImage` 加上執行權限後開啟。 |
+          | Windows（x64） | `*_x64-setup.exe` | 執行安裝程式。 |
+
+          更新器會自動下載所需的檔案。macOS 的 `*-mac-arm64.zip` 供舊版啟動器升級，`*.app.tar.gz`、`*.sig` 和通道 JSON 供 Tauri 更新器使用。
+
+          ---
+
+          ## 📂 資料路徑 / Data Paths
+
+          | 平台 Platform | 啟動器資料目錄 |
+          |---|---|
+          | macOS | `~/Library/Application Support/XIVTheCalamity/` |
+          | Linux | `~/.config/XIVTheCalamity/` |
+          | Windows | `%APPDATA%\XIVTheCalamity\` |
+          GUIDE
+            } > "$stage/release-body.md"
+
             if [[ "$status" == missing ]]; then
-              gh release create "$tag" --verify-tag --title "${tag#v}" --generate-notes --draft "--prerelease=$prerelease"
+              gh release create "$tag" --verify-tag --title "${tag#v}" --notes-file "$stage/release-body.md" \
+                --draft "--prerelease=$prerelease"
             fi
             gh release upload "$tag" "$stage/$feed" "${assets[@]}" --clobber
-            gh release edit "$tag" --draft=false "--prerelease=$prerelease"
+            gh release edit "$tag" --notes-file "$stage/release-body.md" --draft=false "--prerelease=$prerelease"
           fi
 
           # Git 的快轉推送可防止不同 tag 同時發布時互相覆寫更新資訊。
