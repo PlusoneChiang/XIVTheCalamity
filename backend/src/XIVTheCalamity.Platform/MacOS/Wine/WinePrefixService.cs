@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
@@ -14,6 +15,10 @@ namespace XIVTheCalamity.Platform.MacOS.Wine;
 /// </summary>
 public class WinePrefixService
 {
+    private const string FontSource =
+        "https://raw.githubusercontent.com/PlusoneChiang/XIVTheCalamity/main/shared/resources/fonts";
+    private static readonly HttpClient FontClient = new() { Timeout = TimeSpan.FromMinutes(2) };
+
     private readonly WinePathService _paths;
     private readonly ILogger<WinePrefixService>? _logger;
     
@@ -780,21 +785,8 @@ public class WinePrefixService
 
                 if (!File.Exists(targetFontPath))
                 {
-                    var fontSourcePath = GetFontSourcePath(font.File);
-                    if (!File.Exists(fontSourcePath))
-                    {
-                        throw new FileNotFoundException($"Font source file not found: {fontSourcePath}");
-                    }
-
-                    File.Copy(fontSourcePath, targetFontPath, overwrite: true);
-                    _logger?.LogInformation("[Wine Fonts] Font copied: {FontFile}", font.File);
-
-                    if (OperatingSystem.IsMacOS() || OperatingSystem.IsLinux())
-                    {
-                        File.SetUnixFileMode(targetFontPath,
-                            UnixFileMode.UserRead | UnixFileMode.UserWrite |
-                            UnixFileMode.GroupRead | UnixFileMode.OtherRead);
-                    }
+                    await DownloadFontAsync(font.File, targetFontPath, cancellationToken);
+                    _logger?.LogInformation("[Wine Fonts] Font downloaded: {FontFile}", font.File);
                 }
                 else
                 {
@@ -828,49 +820,47 @@ public class WinePrefixService
         }
     }
 
-    /// <summary>
-    /// 取得字體來源路徑
-    /// </summary>
-    private string GetFontSourcePath(string fontFile)
+    private static async Task DownloadFontAsync(string font, string destination, CancellationToken cancellationToken)
     {
-        var appDir = AppContext.BaseDirectory;
-        _logger?.LogDebug("[Wine Fonts] Looking for font {Font} from base directory: {AppDir}", fontFile, appDir);
-        
-        // 方案 1：開發環境 - shared/resources/fonts/
-        var currentDir = new DirectoryInfo(appDir);
-        while (currentDir is not null && currentDir.Parent is not null)
+        var (size, sha256) = font switch
         {
-            var sharedPath = Path.Combine(currentDir.FullName, "shared", "resources", "fonts", fontFile);
-            if (File.Exists(sharedPath))
+            "NotoSansTC-Regular.ttf" => (7_109_460, "ADD35D53F70727657B4509531677C4E3712B67DF3D54661EFDEE5D3A0C16D954"),
+            "NotoSansSC-Regular.ttf" => (10_559_284, "D45F67F0A7C0CA3F256950777CE6A61CC7CE5F9696D02900CBBAAC25F8AA7D16"),
+            _ => throw new ArgumentException($"Unknown Wine font: {font}", nameof(font)),
+        };
+
+        using var downloadTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        downloadTimeout.CancelAfter(TimeSpan.FromMinutes(2));
+        var token = downloadTimeout.Token;
+        using var response = await FontClient.GetAsync($"{FontSource}/{font}", HttpCompletionOption.ResponseHeadersRead, token);
+        response.EnsureSuccessStatusCode();
+        await using var content = await response.Content.ReadAsStreamAsync(token);
+        var bytes = new byte[size];
+        await content.ReadExactlyAsync(bytes.AsMemory(), token);
+        if (await content.ReadAsync(new byte[1].AsMemory(), token) != 0 ||
+            Convert.ToHexString(SHA256.HashData(bytes)) != sha256)
+        {
+            throw new InvalidDataException($"Downloaded Wine font failed verification: {font}");
+        }
+
+        var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllBytesAsync(temporary, bytes, token);
+            if (!OperatingSystem.IsWindows())
             {
-                _logger?.LogInformation("[Wine Fonts] Found in development: {SharedPath}", sharedPath);
-                return sharedPath;
+                File.SetUnixFileMode(temporary,
+                    UnixFileMode.UserRead | UnixFileMode.UserWrite |
+                    UnixFileMode.GroupRead | UnixFileMode.OtherRead);
             }
-            currentDir = currentDir.Parent;
-        }
 
-        // 方案 2：打包後的 macOS app bundle
-        var bundleResourcesPath = Path.Combine(appDir, "..", "Resources", "resources", "fonts", fontFile);
-        bundleResourcesPath = Path.GetFullPath(bundleResourcesPath);
-        if (File.Exists(bundleResourcesPath))
+            token.ThrowIfCancellationRequested();
+            File.Move(temporary, destination, overwrite: true);
+        }
+        finally
         {
-            _logger?.LogInformation("[Wine Fonts] Found in bundle: {BundleResourcesPath}", bundleResourcesPath);
-            return bundleResourcesPath;
+            File.Delete(temporary);
         }
-
-        // 方案 3：發布後的 Linux/通用部署
-        var deployedPath = Path.Combine(appDir, "resources", "fonts", fontFile);
-        if (File.Exists(deployedPath))
-        {
-            _logger?.LogInformation("[Wine Fonts] Found in deployed: {DeployedPath}", deployedPath);
-            return Path.GetFullPath(deployedPath);
-        }
-
-        var errorMsg = $"Font file not found: {fontFile}\n" +
-                      $"Base directory: {appDir}\n" +
-                      $"Please ensure font file exists in shared/resources/fonts/";
-        _logger?.LogError("[Wine Fonts] ERROR: {ErrorMsg}", errorMsg);
-        throw new FileNotFoundException(errorMsg);
     }
 
     /// <summary>

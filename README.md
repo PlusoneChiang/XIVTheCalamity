@@ -159,6 +159,7 @@ XIVTheCalamity/
 - **作業系統**：macOS 15.6+（Sequoia 或更新）
 - **架構**：Apple Silicon (arm64)
 - **儲存空間**：約 100 GB（遊戲 + Wine + 登入器）
+- **網路**：初始化 Wine 時，啟動器會從 GitHub 下載尚未安裝的 Noto Sans TC／SC 字型。
 
 #### Linux 使用者
 - **發行版**：Ubuntu 22.04+ / Fedora 38+ 或 SteamOS (Steam Deck)
@@ -191,14 +192,20 @@ XIVTheCalamity/
 
 ### 開發需求
 - Node.js 20+
-- .NET 10 SDK
+- Rust 工具鏈（macOS／Windows 開發版）
+- .NET 10 SDK（Linux 開發腳本）
 
-### 快速建置 (無簽署開發版)
+### 快速建置開發版
 
 #### macOS
+
+需要 Apple Silicon、Rust 工具鏈及 Xcode Command Line Tools。
+
 ```bash
 ./scripts/build-mac-dev.sh
 ```
+
+執行檔封裝在 `Release/mac-arm64/XIVTheCalamity.app`，預設使用 ad-hoc 簽署。
 
 #### Linux
 ```bash

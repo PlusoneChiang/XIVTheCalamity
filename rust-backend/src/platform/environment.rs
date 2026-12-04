@@ -121,7 +121,7 @@ pub fn initialize(
                     initialize_prefix(&data_dir, &prefix, config, cancelled)?;
                 }
                 configure_initial_registry(&prefix)?;
-                install_resources(&data_dir, &prefix, cancelled)?;
+                install_resources(client, &prefix, cancelled, emit)?;
                 if let Err(error) = ensure_d3dcompiler_link(&data_dir, &prefix) {
                     eprintln!("無法建立 d3dcompiler_47.dll 連結：{error}");
                 }
@@ -130,6 +130,12 @@ pub fn initialize(
             apply_settings(&data_dir, config)?;
             if let Some(mut warmup) = gstreamer_warmup(&data_dir, &prefix, config) {
                 if needs_setup {
+                    progress(
+                        emit,
+                        "warming_up_gstreamer",
+                        "progress.warming_up_gstreamer",
+                        98.0,
+                    );
                     let _ = run_command(&mut warmup, cancelled, Duration::from_secs(30));
                     check_cancelled(cancelled)?;
                 } else {
@@ -175,7 +181,7 @@ pub fn initialize(
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn progress(emit: &mut dyn FnMut(&str, Value), stage: &str, key: &str, percent: f64) {
+pub(super) fn progress(emit: &mut dyn FnMut(&str, Value), stage: &str, key: &str, percent: f64) {
     emit(
         "progress",
         json!({"stage":stage, "messageKey":key, "percentage":percent}),
@@ -385,7 +391,7 @@ fn initialize_prefix(
     Ok(())
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(target_os = "linux")]
 pub(super) fn resource(path: &Path) -> Result<Option<PathBuf>> {
     let exe = std::env::current_exe()?;
     let dir = exe.parent().context("找不到執行檔所在的目錄。")?;

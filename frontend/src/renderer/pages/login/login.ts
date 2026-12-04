@@ -985,7 +985,7 @@ function startEnvironmentInitialization() {
         const fileName = data.currentFile || '';
         
         // Display format based on stage
-        if (data.stage === 'downloading' && data.downloadedMB && data.totalMB) {
+        if (Number.isFinite(data.downloadedMB) && Number.isFinite(data.totalMB) && data.totalMB > 0) {
           // Detailed download format:
           // 下載WINE中 - {檔案名稱} - {已下載容量} MB/ {總容量} MB | {下載速度} MB/s - {已下載/總下載} %
           const downloadedMB = data.downloadedMB.toFixed(2);

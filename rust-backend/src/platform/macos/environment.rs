@@ -1,17 +1,19 @@
 use std::{
     fs::{self, File},
-    io::Write,
+    io::{Read, Write},
     path::Path,
     process::Command,
     sync::{Mutex, atomic::AtomicBool},
+    time::{Duration, Instant},
 };
 
 use anyhow::{Context, Result, ensure};
 use reqwest::blocking::Client;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use crate::platform::environment::{
-    check_cancelled, find_runtime, install_staged, resource, with_archive,
+    check_cancelled, find_runtime, install_staged, progress, with_archive,
 };
 
 pub(in crate::platform) fn install_runtime(
@@ -39,6 +41,20 @@ pub(in crate::platform) fn install_runtime(
 }
 
 const PREFIX_FONTS: [&str; 2] = ["NotoSansTC-Regular.ttf", "NotoSansSC-Regular.ttf"];
+const FONT_SOURCE: &str =
+    "https://raw.githubusercontent.com/PlusoneChiang/XIVTheCalamity/main/shared/resources/fonts";
+const FONT_DOWNLOADS: [(&str, usize, &str); 2] = [
+    (
+        PREFIX_FONTS[0],
+        7_109_460,
+        "add35d53f70727657b4509531677c4e3712b67df3d54661efdee5d3a0c16d954",
+    ),
+    (
+        PREFIX_FONTS[1],
+        10_559_284,
+        "d45f67f0a7c0ca3f256950777ce6a61cc7ce5f9696d02900cbbaac25f8aa7d16",
+    ),
+];
 
 pub(in crate::platform) fn mac_prefix_ready(prefix: &Path) -> bool {
     let windows = prefix.join("drive_c/windows");
@@ -75,23 +91,86 @@ pub(in crate::platform) fn ensure_d3dcompiler_link(data_dir: &Path, prefix: &Pat
 }
 
 pub(in crate::platform) fn install_resources(
-    _data_dir: &Path,
+    client: &Client,
     prefix: &Path,
     cancelled: &AtomicBool,
+    emit: &mut dyn FnMut(&str, Value),
 ) -> Result<()> {
     check_cancelled(cancelled)?;
     let fonts = prefix.join("drive_c/windows/Fonts");
     fs::create_dir_all(&fonts)?;
-    let mut missing = Vec::new();
-    for font in PREFIX_FONTS {
-        let destination = fonts.join(font);
-        if !destination.is_file() {
-            let source = resource(&Path::new("fonts").join(font))?
-                .with_context(|| format!("找不到相容層字型 {font}。"))?;
-            missing.push((source, destination));
+    let missing: Vec<_> = FONT_DOWNLOADS
+        .into_iter()
+        .map(|(font, size, sha256)| (font, size, sha256, fonts.join(font)))
+        .filter(|(_, _, _, destination)| !destination.is_file())
+        .collect();
+    let total_size: usize = missing.iter().map(|(_, size, _, _)| *size).sum();
+    let mut completed_size = 0;
+    let mut downloaded_fonts = Vec::with_capacity(missing.len());
+    for (font, size, sha256, destination) in missing {
+        let started = Instant::now();
+        let mut report = |downloaded: usize| {
+            const MB: f64 = 1024.0 * 1024.0;
+            let downloaded_mb = downloaded as f64 / MB;
+            emit(
+                "progress",
+                json!({
+                    "stage": "downloading_fonts",
+                    "messageKey": "progress.downloading_fonts",
+                    "currentFile": font,
+                    "downloadedMB": downloaded_mb,
+                    "totalMB": size as f64 / MB,
+                    "downloadSpeedMBps": downloaded_mb / started.elapsed().as_secs_f64().max(0.001),
+                    "percentage": 91.0 + 4.0 * (completed_size + downloaded) as f64 / total_size as f64,
+                }),
+            );
+        };
+        check_cancelled(cancelled)?;
+        report(0);
+        let mut response = client
+            .get(format!("{FONT_SOURCE}/{font}"))
+            .timeout(Duration::from_secs(120))
+            .send()
+            .and_then(reqwest::blocking::Response::error_for_status)
+            .with_context(|| format!("無法下載相容層字型 {font}。"))?
+            .take(size as u64 + 1);
+        let mut digest = Sha256::new();
+        let mut staged = tempfile::NamedTempFile::new_in(&fonts)?;
+        let mut buffer = vec![0; 128 * 1024];
+        let mut downloaded = 0;
+        let mut last_report = Instant::now();
+        loop {
+            check_cancelled(cancelled)?;
+            let count = response.read(&mut buffer)?;
+            if count == 0 {
+                break;
+            }
+            downloaded += count;
+            ensure!(downloaded <= size, "相容層字型 {font} 驗證失敗。");
+            let chunk = &buffer[..count];
+            staged.write_all(chunk)?;
+            digest.update(chunk);
+            if last_report.elapsed() >= Duration::from_millis(250) {
+                report(downloaded);
+                last_report = Instant::now();
+            }
         }
+        check_cancelled(cancelled)?;
+        ensure!(
+            downloaded == size && hex::encode(digest.finalize()) == sha256,
+            "相容層字型 {font} 驗證失敗。"
+        );
+        use std::os::unix::fs::PermissionsExt;
+        staged
+            .as_file()
+            .set_permissions(fs::Permissions::from_mode(0o644))?;
+        report(downloaded);
+        completed_size += downloaded;
+        downloaded_fonts.push((staged, destination));
     }
-    if !missing.is_empty() {
+    if !downloaded_fonts.is_empty() {
+        check_cancelled(cancelled)?;
+        progress(emit, "installing_fonts", "progress.installing_fonts", 96.0);
         let _guard = WINE_REGISTRY.lock().unwrap();
         edit_registry(&prefix.join("user.reg"), |original| {
             update_registry_section(
@@ -146,13 +225,7 @@ pub(in crate::platform) fn install_resources(
                 true,
             )
         })?;
-        use std::os::unix::fs::PermissionsExt;
-        for (source, destination) in missing {
-            let mut staged = tempfile::NamedTempFile::new_in(&fonts)?;
-            std::io::copy(&mut File::open(source)?, &mut staged)?;
-            staged
-                .as_file()
-                .set_permissions(fs::Permissions::from_mode(0o644))?;
+        for (staged, destination) in downloaded_fonts {
             if let Err(error) = staged.persist_noclobber(destination)
                 && error.error.kind() != std::io::ErrorKind::AlreadyExists
             {

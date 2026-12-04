@@ -21,7 +21,7 @@ cargo run --manifest-path rust-backend/Cargo.toml
 Apple Silicon macOS 也可從儲存庫根目錄執行：
 
 ```sh
-./scripts/rust-build-mac-dev.sh
+./scripts/build-mac-dev.sh
 ```
 
 指令稿沿用 `npm run build:renderer`，產出 `Release/mac-arm64/XIVTheCalamity.app`。預設使用 ad-hoc 簽署，也可透過 `XIVTC_MAC_SIGNING_IDENTITY` 指定本機簽署憑證。

@@ -25,10 +25,6 @@
       "../frontend/build/icons/128x128.png",
       "../frontend/build/XIVTC.icns",
       "../frontend/build/icon.ico"
-    ],
-    "resources": {
-      "../shared/resources/fonts/NotoSansTC-Regular.ttf": "fonts/NotoSansTC-Regular.ttf",
-      "../shared/resources/fonts/NotoSansSC-Regular.ttf": "fonts/NotoSansSC-Regular.ttf"
-    }
+    ]
   }
 }

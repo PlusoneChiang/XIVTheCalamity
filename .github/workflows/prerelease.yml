@@ -134,7 +134,7 @@ jobs:
           plutil -replace CFBundleVersion -string "$VERSION" "$APP_DIR/Contents/Info.plist"
           
           cp frontend/build/XIVTC.icns "$APP_DIR/Contents/Resources/"
-          cp -R shared/resources/ "$APP_DIR/Contents/Resources/resources/"
+          cp -R shared/resources/icon "$APP_DIR/Contents/Resources/resources/"
 
       # Codesign App Bundle
       - name: Codesign App Bundle
@@ -248,7 +248,7 @@ jobs:
           
           cp Release/linux-out/XIVTheCalamity "$APPDIR/usr/bin/XIVTheCalamity"
           cp Release/linux-out/Photino.Native.so "$APPDIR/usr/bin/Photino.Native.so"
-          cp -R shared/resources/ "$APPDIR/usr/share/resources/"
+          cp -R shared/resources/icon "$APPDIR/usr/share/resources/"
           
           # Copy icon
           cp frontend/build/icons/256x256.png "$APPDIR/XIVTheCalamity.png"
@@ -369,7 +369,8 @@ jobs:
           $packageDir = "Release/XIVTheCalamity"
           New-Item -ItemType Directory -Force -Path $packageDir
           Copy-Item -Path "Release/win-out/*" -Destination $packageDir -Recurse -Force
-          Copy-Item -Path "shared/resources" -Destination "$packageDir/resources" -Recurse -Force
+          New-Item -ItemType Directory -Force -Path "$packageDir/resources" | Out-Null
+          Copy-Item -Path "shared/resources/icon" -Destination "$packageDir/resources" -Recurse -Force
           $zipPath = "Release/XIVTheCalamity-$version-win-x64.zip"
           Compress-Archive -Path $packageDir -DestinationPath $zipPath -Force
 

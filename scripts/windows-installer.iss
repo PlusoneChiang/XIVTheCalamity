@@ -18,7 +18,7 @@ Type: filesandordirs; Name: "{app}\*"
 
 [Files]
 Source: "..\Release\win-out\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb"
-Source: "..\shared\resources\*"; DestDir: "{app}\resources"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\shared\resources\icon\*"; DestDir: "{app}\resources\icon"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\XIVTheCalamity"; Filename: "{app}\XIVTheCalamity.exe"

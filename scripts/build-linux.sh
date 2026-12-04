@@ -100,7 +100,8 @@ fi
 # ================== Copy Shared Resources ==================
 echo ""
 echo "📦 Copying shared resources..."
-cp -R "$PROJECT_ROOT/shared/resources" "$OUTPUT_DIR/"
+mkdir -p "$OUTPUT_DIR/resources"
+cp -R "$PROJECT_ROOT/shared/resources/icon" "$OUTPUT_DIR/resources/"
 echo "   ✅ Resources copied"
 
 # ================== Set up WebKitGTK Compatibility Links ==================
@@ -142,7 +143,7 @@ if [ -f "$APP_BIN" ]; then
   
   cp "$OUTPUT_DIR/XIVTheCalamity" "$APPDIR/usr/bin/XIVTheCalamity"
   cp "$OUTPUT_DIR/Photino.Native.so" "$APPDIR/usr/bin/Photino.Native.so"
-  cp -R "$PROJECT_ROOT/shared/resources/"* "$APPDIR/usr/share/resources/"
+  cp -R "$PROJECT_ROOT/shared/resources/icon" "$APPDIR/usr/share/resources/"
   
   # Copy icon
   if [ -f "$PROJECT_ROOT/frontend/build/icons/256x256.png" ]; then
