@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-dispatch"
+description = "允許啟動器頁面使用桌面 IPC。"
+commands.allow = ["dispatch"]

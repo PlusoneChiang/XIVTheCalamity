@@ -1,0 +1,133 @@
+mod auth;
+mod dalamud;
+pub mod environment;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod platform;
+
+pub use auth::{LoginError, login, login_client};
+
+use std::{
+    ffi::OsString,
+    fs,
+    path::{Path, PathBuf},
+    process::Child,
+};
+
+use anyhow::{Context, Result, ensure};
+use serde_json::Value;
+
+#[cfg(target_os = "macos")]
+fn effective_path(path: &Path) -> PathBuf {
+    let real = std::env::var_os("XIV_REAL_HOME").or_else(|| std::env::var_os("HOME"));
+    let alias = std::env::var_os("XIV_HOME_ALIAS").map(PathBuf::from);
+    if let (Some(real), Some(alias)) = (real, alias)
+        && alias.is_dir()
+        && let Ok(relative) = path.strip_prefix(real)
+    {
+        return alias.join(relative);
+    }
+    path.to_path_buf()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn effective_path(path: &Path) -> PathBuf {
+    path.to_path_buf()
+}
+
+fn game_args(session: &str, config_dir: &Path, use_wine: bool) -> Result<Vec<OsString>> {
+    let config_dir = config_dir
+        .to_str()
+        .context("遊戲設定路徑含有無法轉換的字元。")?;
+    let user_path = if use_wine {
+        format!("Z:{}", config_dir.replace('/', "\\"))
+    } else {
+        config_dir.to_owned()
+    };
+    Ok([
+        "DEV.LobbyHost01=neolobby01.ffxiv.com.tw".into(),
+        "DEV.LobbyPort01=54994".into(),
+        "DEV.GMServerHost=frontier.ffxiv.com.tw".into(),
+        format!("DEV.TestSID={session}"),
+        "SYS.resetConfig=0".into(),
+        "DEV.SaveDataBankHost=config-dl.ffxiv.com.tw".into(),
+        format!("UserPath={user_path}"),
+    ]
+    .into_iter()
+    .map(OsString::from)
+    .collect())
+}
+
+pub fn launch(game_path: &Path, data_dir: &Path, config: &Value, body: &Value) -> Result<Child> {
+    // 傳入 "0" 使用既有的測試啟動模式。
+    let session = body
+        .get("sessionId")
+        .and_then(Value::as_str)
+        .filter(|session| !session.is_empty())
+        .context("缺少遊戲工作階段。")?;
+    let working_dir = effective_path(game_path).join("game");
+    let exe = working_dir.join("ffxiv_dx11.exe");
+    ensure!(exe.is_file(), "找不到遊戲執行檔 {}", exe.display());
+
+    let data_dir = effective_path(data_dir);
+    let profile = match config["activeProfile"].as_str() {
+        Some(name) => name.to_owned(),
+        None => crate::config::active(&data_dir)?,
+    };
+    let profile_dir = crate::config::profile_dir(&data_dir, &profile)?;
+    let user_dir = profile_dir.join("ffxivConfig");
+    let args = game_args(session, &user_dir, !cfg!(windows))?;
+
+    let mut command = if config["dalamud"]["enabled"].as_bool().unwrap_or(false) {
+        dalamud::entrypoint(&data_dir, &profile_dir, &exe, args, config)?
+    } else {
+        let mut direct = direct_command(&data_dir, config, &exe, args)?;
+        direct.current_dir(working_dir);
+        direct
+    };
+    fs::create_dir_all(&user_dir).context("無法建立遊戲設定目錄。")?;
+    // 發布版應用程式沒有終端機，直接將相容層輸出保存在目前後端的日誌目錄。
+    #[cfg(unix)]
+    {
+        let logs = data_dir.join("logs");
+        fs::create_dir_all(&logs)?;
+        let log = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(logs.join("game.log"))?;
+        command
+            .stdout(std::process::Stdio::from(log.try_clone()?))
+            .stderr(std::process::Stdio::from(log));
+    }
+
+    command.spawn().context("無法啟動遊戲。")
+}
+
+fn direct_command(
+    data_dir: &Path,
+    config: &Value,
+    exe: &Path,
+    args: Vec<OsString>,
+) -> Result<std::process::Command> {
+    #[cfg(windows)]
+    {
+        let _ = (data_dir, config);
+        let mut command = std::process::Command::new(exe);
+        command.args(args);
+        Ok(command)
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    platform::command(data_dir, config, exe, args)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn taiwan_args_keep_user_path_as_one_argument() {
+        let args = game_args("0", Path::new("/tmp/Launcher Data/ffxivConfig"), true).unwrap();
+        assert_eq!(args[3], "DEV.TestSID=0");
+        assert_eq!(args[6], r"UserPath=Z:\tmp\Launcher Data\ffxivConfig");
+    }
+}

@@ -1,0 +1,38 @@
+[package]
+name = "xivthecalamity"
+version = "2.4.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[[bin]]
+name = "xivthecalamity"
+required-features = ["desktop"]
+
+[features]
+default = ["desktop"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:rfd", "dep:webview2-com", "dep:windows"]
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+crc32fast = "1"
+dirs = "6"
+flate2 = "1"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+sha2 = "0.10"
+zip = { version = "4", default-features = false, features = ["deflate"] }
+tempfile = "3"
+sysinfo = { version = "0.36", default-features = false, features = ["system"] }
+tauri = { version = "2", features = ["custom-protocol"], optional = true }
+rfd = { version = "0.15", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = { version = "0.39.1", optional = true }
+windows = { version = "0.62.2", features = ["Win32_System_Com", "Win32_UI_Shell"], optional = true }
+
+[build-dependencies]
+tauri-build = { version = "2", optional = true }
