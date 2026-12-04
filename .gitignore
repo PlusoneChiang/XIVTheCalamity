@@ -4,10 +4,6 @@ Release/
 /proton-ge/
 /proton/
 
-# Backend bin/obj
-backend/**/bin/
-backend/**/obj/
-
 # XTCAudioRouter (Swift)
 XTCAudioRouter/.build/
 XTCAudioRouter/Package.resolved
@@ -18,10 +14,6 @@ shared/resources/bin/
 # Frontend
 frontend/node_modules/
 frontend/dist/
-
-# Backend wwwroot — build artifact copied from frontend/dist/ by build script
-# Do not commit; regenerate via: cd frontend && npm run build:renderer && cp -R dist/* ../backend/src/XIVTheCalamity/wwwroot/
-backend/src/XIVTheCalamity/wwwroot/
 
 # Documentation (開發文件不上傳)
 docs/

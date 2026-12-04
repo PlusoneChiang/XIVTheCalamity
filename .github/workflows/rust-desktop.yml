@@ -32,7 +32,7 @@ jobs:
       - name: 安裝前端相依套件
         run: npm --prefix frontend ci
       - name: 封裝桌面程式
-        working-directory: rust-backend
+        working-directory: backend
         shell: bash
         env:
           XIVTC_RUST_UPDATE_ENDPOINT: ${{ vars.XIVTC_RUST_UPDATE_ENDPOINT }}
@@ -56,9 +56,9 @@ jobs:
         with:
           name: ${{ matrix.bundles }}
           path: |
-            rust-backend/target/release/bundle/dmg/*.dmg
-            rust-backend/target/release/bundle/macos/*.tar.gz*
-            rust-backend/target/release/bundle/appimage/*.AppImage
-            rust-backend/target/release/bundle/appimage/*.AppImage.sig
-            rust-backend/target/release/bundle/nsis/*.exe*
+            backend/target/release/bundle/dmg/*.dmg
+            backend/target/release/bundle/macos/*.tar.gz*
+            backend/target/release/bundle/appimage/*.AppImage
+            backend/target/release/bundle/appimage/*.AppImage.sig
+            backend/target/release/bundle/nsis/*.exe*
           if-no-files-found: error

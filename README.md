@@ -23,7 +23,7 @@
 - **[XIVLauncher](https://github.com/goatcorp/FFXIVQuickLauncher)**
 - **[XIVLauncher.Core](https://github.com/goatcorp/XIVLauncher.Core)**
 
-本專案採用 **Photino.NET** 作為跨平台桌面 UI 框架，搭配 **.NET 10 (NativeAOT)** 後端，並將前端靜態資源直接內建打包為內嵌資源（Resource），實現了高安全性、極低資源佔用與高速啟動的跨平台架構設計。
+啟動器以 **Rust** 實作後端，使用 **Tauri 2** 提供跨平台桌面視窗。HTML、CSS 與 TypeScript 前端透過 Vite 打包，並作為內嵌資源隨程式發布。
 
 ### 🎯 設計目標
 
@@ -83,31 +83,6 @@
 
 ## 🏗️ 技術架構
 
-### 技術棧
-
-```
-┌─────────────────────────────────────┐
-│          Photino.NET (UI)           │
-│    ├─ UI: HTML / CSS / JavaScript   │
-│    ├─ Assets: Embedded Resources    │
-│    └─ i18n: zh-TW, en-US            │
-└─────────────────┬───────────────────┘
-                  │ Photino IPC
-┌─────────────────┴───────────────────┐
-│     ASP.NET Core 10 (NativeAOT)      │
-│    ├─ Runtime: .NET 10 NativeAOT     │
-│    ├─ Commands: In-Process          │
-│    └─ Logging: Serilog              │
-└─────────────────┬───────────────────┘
-                  │
-         ┌────────┴────────┐
-         │                 │
-    ┌────▼────┐      ┌────▼────┐
-    │  Wine   │      │ Dalamud │
-    │ Runtime │      │ Plugins │
-    └─────────┘      └─────────┘
-```
-
 ### 平台特定組件
 
 | 平台 | Wine / 相容層版本 | 圖形層 | 音訊處理 |
@@ -120,29 +95,28 @@
 
 | 組件 | 技術 | 用途 |
 |------|------|------|
-| **UI 視窗** | Photino.NET + HTML/CSS/JS | 輕量化跨平台桌面 UI 視窗 |
-| **後端核心** | ASP.NET Core 10 NativeAOT | 遊戲邏輯、下載更新、平台與帳號管理 |
+| **UI 視窗** | Tauri 2 + HTML/CSS/TypeScript | 輕量化跨平台桌面 UI 視窗 |
+| **後端核心** | Rust | 遊戲邏輯、下載更新、平台與帳號管理 |
 | **Wine (macOS)** | Wine Crossover (Fork) | macOS Wine 運行環境 |
 | **Wine (Linux)** | GE-Proton 11 | Linux Wine 運行環境（自動下載 AppImage 包裝）|
 
-前後端透過 Photino 原生訊息橋接溝通。ASP.NET Core 僅負責程式內路由、DI 與 JSON 處理，不啟動 Kestrel 或監聽本機連接埠；頁面由自訂 scheme 直接讀取嵌入資源。設定頁 iframe 共用父頁的 IPC 通道，長任務進度以 IPC 事件傳送。
+前端透過 Tauri 的 `invoke` 呼叫 Rust 命令，並透過 `Channel` 接收回應與進度。設定頁 iframe 共用父頁的 IPC 通道。
 
 ### 專案架構
 
 ```
 XIVTheCalamity/
-├── frontend/              # 前端 UI (Vite / HTML / CSS / JS)
-│   ├── src/               # UI 頁面與組件
-│   └── scripts/           # 前端資源編譯與嵌入腳本
+├── frontend/              # Vite、HTML、CSS 與 TypeScript
+│   ├── src/               # UI 頁面與元件
+│   └── scripts/           # 前端資源建置腳本
 │
-├── backend/               # .NET 10 NativeAOT 後端
+├── backend/          # Rust 與 Tauri 2 桌面後端
 │   └── src/
-│       ├── XIVTheCalamity/               # Photino 桌面入口與 IPC 橋接
-│       ├── XIVTheCalamity.Api.NativeAOT/ # 舊版獨立 HTTP 主機，非桌面入口
-│       ├── XIVTheCalamity.Core/           # 核心模型與配置邏輯
-│       ├── XIVTheCalamity.Game/           # 遊戲下載與 Patch 邏輯
-│       ├── XIVTheCalamity.Dalamud/        # Dalamud 整合與更新
-│       └── XIVTheCalamity.Platform/       # 跨平台 (macOS/Linux/Win) 特性
+│       ├── desktop/       # 視窗、IPC 命令與啟動器更新
+│       ├── config/        # 設定檔、驗證與儲存
+│       ├── game/          # 遊戲登入、啟動、下載與補丁
+│       ├── dalamud/       # Dalamud 安裝、更新與注入
+│       └── platform/      # Wine、Proton 與平台相容層
 │
 ├── shared/                # 共用資源 (字型、圖標、預建二進位檔)
 ├── wine-builder/          # Wine 編譯工具 (macOS)
@@ -164,23 +138,8 @@ XIVTheCalamity/
 #### Linux 使用者
 - **發行版**：Ubuntu 22.04+ / Fedora 38+ 或 SteamOS (Steam Deck)
 - **架構**：x86_64 (AMD64)
-- **依賴項**：
-  - `webkit2gtk` / `libwebkit2gtk-4.0` / `libwebkit2gtk-4.1` (Photino.NET WebView 視窗渲染核心需求)
-  - `libfuse2` (AppImage 需求)
-  - PulseAudio / PipeWire (音訊)
-  - Vulkan 驅動程式 (DXVK 需求)
-
-> 💡 **依賴套件參考安裝指令**：
-> ```bash
-> # Ubuntu / Debian
-> sudo apt update && sudo apt install -y libwebkit2gtk-4.1-0 libfuse2
-> 
-> # Fedora
-> sudo dnf install -y webkit2gtk3 fuse-libs
-> 
-> # Arch Linux / Manjaro
-> sudo pacman -S --needed webkit2gtk fuse2
-> ```
+- **執行方式**：AppImage 已包含 WebKitGTK 等啟動器相依套件。系統無法使用 FUSE 時，可加上 `--appimage-extract-and-run` 啟動。
+- **遊戲環境**：音訊與 Vulkan 驅動由 Linux 系統提供。
 
 #### Windows 使用者
 - **作業系統**：Windows 10 / 11 64-bit
@@ -191,7 +150,7 @@ XIVTheCalamity/
 ## 👨‍💻 開發與建置指南
 
 ### 開發需求
-- Node.js 20+
+- Node.js 24（與 CI 一致）
 - Rust 工具鏈（macOS／Windows／Linux 開發版）
 - WebKitGTK 4.1 開發套件（Linux）
 
@@ -216,13 +175,15 @@ XIVTheCalamity/
 
 #### Windows
 
-Windows 的本機開發腳本會建置 Rust／Tauri 版。請安裝 Node.js 20+、Rust、MSVC C++ Build Tools、Windows SDK 與 WebView2 Runtime，並執行 `rustup target add x86_64-pc-windows-msvc`。
+Windows 的本機開發腳本會建置 Rust／Tauri 版。請安裝 Node.js 24、Rust、MSVC C++ Build Tools、Windows SDK 與 WebView2 Runtime，並執行 `rustup target add x86_64-pc-windows-msvc`。
 
 ```powershell
 powershell ./scripts/build-windows.ps1
 ```
 
 執行檔位於 `Release/win-x64/XIVTheCalamity.exe`。加上 `-BuildOnly` 可跳過啟動詢問。
+
+GitHub Actions 的「Rust 桌面版封裝」可手動建置 macOS DMG、Linux AppImage 與 Windows NSIS，產物位於該次執行的 Artifacts。
 
 ---
 
@@ -246,20 +207,6 @@ powershell ./scripts/build-windows.ps1
 
 - 「FINAL FANTASY」與「FINAL FANTASY XIV」為 Square Enix Holdings Co., Ltd. 之註冊商標。
 - 本專案與 Square Enix 無任何官方關聯或贊助關係。
-
----
-
-## 📊 開發路線圖
-
-#### 已完成 ✅
-- [x] Photino.NET 輕量化架構遷移（完全移除 Electron 依賴）
-- [x] 前端靜態資源內嵌與防篡改封裝
-- [x] 多帳號與 OTP 自動填入
-- [x] 多設定檔（Profiles）獨立管理與帳號綁定功能
-- [x] 全平台支援 (macOS Apple Silicon / Linux x86_64 / Windows x64)
-- [x] 應用程式自動更新功能
-- [x] Linux GE-Proton 11 升級與 AppImage 自動化發布
-- [x] Dalamud 框架跨平台整合與目錄規劃
 
 ---
 

@@ -10,7 +10,7 @@ if [[ "$(uname -s)" != Darwin || "$(uname -m)" != arm64 ]]; then
 fi
 
 TARGET=aarch64-apple-darwin
-MANIFEST=rust-backend/Cargo.toml
+MANIFEST=backend/Cargo.toml
 OUTPUT="$PROJECT_ROOT/Release/mac-arm64"
 APP="$OUTPUT/XIVTheCalamity.app"
 
@@ -21,7 +21,7 @@ echo "打包前端"
 npm --prefix frontend run build:renderer
 
 echo "編譯 Rust 桌面程式"
-cargo build --manifest-path "$MANIFEST" --release --locked --target "$TARGET" --target-dir "$PROJECT_ROOT/rust-backend/target"
+cargo build --manifest-path "$MANIFEST" --release --locked --target "$TARGET" --target-dir "$PROJECT_ROOT/backend/target"
 
 mkdir -p "$OUTPUT"
 STAGE="$(mktemp -d "$OUTPUT/.package.XXXXXX")"
@@ -36,13 +36,13 @@ trap cleanup EXIT
 BUNDLE="$STAGE/XIVTheCalamity.app"
 CONTENTS="$BUNDLE/Contents"
 mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources/resources"
-install -m 755 "rust-backend/target/$TARGET/release/xivthecalamity" "$CONTENTS/MacOS/XIVTheCalamity"
+install -m 755 "backend/target/$TARGET/release/xivthecalamity" "$CONTENTS/MacOS/XIVTheCalamity"
 cp frontend/build/XIVTC.icns "$CONTENTS/Resources/"
 ditto shared/resources/icon "$CONTENTS/Resources/resources/icon"
 
-CONFIG=rust-backend/tauri.conf.json
+CONFIG=backend/tauri.conf.json
 VERSION="$(plutil -extract version raw "$CONFIG")"
-cp rust-backend/macos-dev.Info.plist "$CONTENTS/Info.plist"
+cp backend/macos-dev.Info.plist "$CONTENTS/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$VERSION" "$CONTENTS/Info.plist"
 plutil -replace CFBundleVersion -string "$VERSION" "$CONTENTS/Info.plist"
 

@@ -26,9 +26,9 @@ fi
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$PROJECT_ROOT"
 
-MANIFEST="$PROJECT_ROOT/rust-backend/Cargo.toml"
+MANIFEST="$PROJECT_ROOT/backend/Cargo.toml"
 TARGET=x86_64-unknown-linux-gnu
-TARGET_DIR="$PROJECT_ROOT/rust-backend/target"
+TARGET_DIR="$PROJECT_ROOT/backend/target"
 BUILD_DIR="$TARGET_DIR/$TARGET/release"
 OUTPUT_DIR="$PROJECT_ROOT/Release/linux-x64"
 APP="$OUTPUT_DIR/XIVTheCalamity"
@@ -53,12 +53,12 @@ if "$appimage"; then
     # Tauri 的 beforeBuildCommand 會建置 Vite 前端。
     # linuxdeploy 的 AppImage 外掛可在沒有 FUSE 的環境中解壓執行。
     (
-        cd rust-backend
+        cd backend
         APPIMAGE_EXTRACT_AND_RUN=1 CARGO_TARGET_DIR="$TARGET_DIR" \
             npm exec --yes --package=@tauri-apps/cli@2 -- \
             tauri build --target "$TARGET" --bundles appimage -- --locked
     )
-    VERSION="$(node -p 'require("./rust-backend/tauri.conf.json").version')"
+    VERSION="$(node -p 'require("./backend/tauri.conf.json").version')"
     APPIMAGE_NAME="XIVTheCalamity_${VERSION}_amd64.AppImage"
     APP="$OUTPUT_DIR/$APPIMAGE_NAME"
     install -D -m 755 "$BUILD_DIR/bundle/appimage/$APPIMAGE_NAME" "$APP"

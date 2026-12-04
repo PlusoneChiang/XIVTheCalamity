@@ -8,8 +8,8 @@ $ErrorActionPreference = 'Stop'
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $frontendDir = Join-Path $projectRoot 'frontend'
-$manifest = Join-Path $projectRoot 'rust-backend\Cargo.toml'
-$targetDir = Join-Path $projectRoot 'rust-backend\target'
+$manifest = Join-Path $projectRoot 'backend\Cargo.toml'
+$targetDir = Join-Path $projectRoot 'backend\target'
 $target = 'x86_64-pc-windows-msvc'
 $outputDir = Join-Path $projectRoot 'Release\win-x64'
 $appExe = Join-Path $outputDir 'XIVTheCalamity.exe'

@@ -37,10 +37,7 @@ This project contains code derived from:
   Copyright (C) Google LLC
   License: SIL Open Font License 1.1
 
-• Electron (framework)
-  License: MIT License
-
-• .NET (framework)
+• .NET (runtime downloaded for Dalamud)
   License: MIT License
 
 ================================================================================
