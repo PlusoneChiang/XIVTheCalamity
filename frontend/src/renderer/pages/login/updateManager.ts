@@ -1,17 +1,17 @@
-import { openEventStream } from '../../utils/ipc.js';
+import { openEventStream } from '../../utils/ipc.ts';
 /**
  * Game Update Manager
  * Handles game patch checking, downloading, and installation
  * Uses Taiwan official API (no login required)
  */
 
-import i18n from '../../i18n/index.js';
-import { showTitleBarProgress, hideTitleBarProgress } from './login.js';
-import { handleApiResponse, getErrorMessage } from '../../utils/apiError.js';
+import i18n from '../../i18n/index.ts';
+import { showTitleBarProgress, hideTitleBarProgress } from './login.ts';
+import { handleApiResponse, getErrorMessage } from '../../utils/apiError.ts';
 
 let isUpdateChecking = false;
 let updateCheckCancelled = false;
-let progressEventSource = null;
+let progressEventSource: ReturnType<typeof openEventStream> | null = null;
 let updateResolve = null;
 
 /**
@@ -118,7 +118,7 @@ export async function startUpdate() {
 /**
  * 使用 IPC endpoint 進行更新
  */
-function startUpdateWithIPC(gamePath) {
+function startUpdateWithIPC(gamePath: string) {
   if (progressEventSource) {
     console.log('[UPDATE] Closing existing EventSource');
     stopProgressMonitoring();
@@ -337,6 +337,6 @@ export function isUpdating() {
 
 // Backward compatibility exports
 export const startBackgroundUpdate = startUpdate;
-export function setAppVersionText(versionText) {
+export function setAppVersionText(versionText: string) {
   window._appVersionText = versionText;
 }

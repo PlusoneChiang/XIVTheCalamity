@@ -15,7 +15,7 @@ const guardrails = createGuardrails({ MIN_SECRET_BYTES: 10 });
  * @param {number} digits - Number of digits (default: 6)
  * @returns {Promise<string>} TOTP code
  */
-export async function generateTOTP(secret, timeStep = 30, digits = 6) {
+export async function generateTOTP(secret: string, timeStep = 30, digits: Parameters<typeof generate>[0]['digits'] = 6) {
   try {
     return await generate({
       secret: secret.toUpperCase().replace(/\s+/g, '').replace(/=+$/, ''),
@@ -44,7 +44,7 @@ export function getRemainingSeconds(timeStep = 30) {
  * @param {string} secret - Base32 encoded secret
  * @returns {boolean}
  */
-export function isValidTOTPSecret(secret) {
+export function isValidTOTPSecret(secret: string) {
   const cleanSecret = secret.toUpperCase().replace(/\s+/g, '').replace(/=+$/, '');
   const base32Pattern = /^[A-Z2-7]+$/;
   return base32Pattern.test(cleanSecret) && cleanSecret.length >= 16;

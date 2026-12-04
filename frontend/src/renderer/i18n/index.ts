@@ -55,9 +55,6 @@ const translations = {
     'progress.installing_dlls': '安裝 DXVK 動態庫',
     'progress.checking_dxvk': '檢查 DXVK',
     'progress.environment_ready': '環境已就緒',
-    'progress.complete': '環境初始化完成',
-    'progress.skip_windows': 'Windows 平台無需初始化',
-    'progress.already_initialized': '環境已初始化',
     'progress.detecting_distro': '偵測作業系統版本',
     
     // Update & Patch Progress
@@ -78,8 +75,6 @@ const translations = {
     'error.wine_download_failed': 'Wine 下載失敗',
     'error.rosetta_required': '目前的 Wine 需要 Rosetta 2，但此 Mac 尚未安裝 Rosetta。\n\n請開啟「終端機」，執行以下指令並依照畫面指示完成安裝：\nsoftwareupdate --install-rosetta\n\n安裝完成後，請完全結束並重新啟動 XIVTheCalamity。',
     'error.dxvk_download_failed': 'DXVK 下載失敗',
-    'error.init_failed': '初始化失敗',
-    'error.download_failed': '下載失敗',
     
     // Update
     'update.checking': '檢查更新中...',
@@ -545,9 +540,6 @@ const translations = {
     'progress.installing_dlls': 'Installing DXVK libraries',
     'progress.checking_dxvk': 'Checking DXVK',
     'progress.environment_ready': 'Environment is ready',
-    'progress.complete': 'Environment initialization complete',
-    'progress.skip_windows': 'Windows platform requires no initialization',
-    'progress.already_initialized': 'Environment already initialized',
     'progress.detecting_distro': 'Detecting operating system',
     
     // Update & Patch Progress
@@ -568,8 +560,6 @@ const translations = {
     'error.wine_download_failed': 'Wine download failed',
     'error.rosetta_required': 'The current Wine runtime requires Rosetta 2, but Rosetta is not installed on this Mac.\n\nOpen Terminal, run the following command, and follow the installation instructions:\nsoftwareupdate --install-rosetta\n\nAfter installation, fully quit and restart XIVTheCalamity.',
     'error.dxvk_download_failed': 'DXVK download failed',
-    'error.init_failed': 'Initialization failed',
-    'error.download_failed': 'Download failed',
     
     // Update
     'update.checking': 'Checking for updates...',
@@ -983,6 +973,8 @@ const translations = {
 };
 
 class I18n {
+  locale: string;
+  translations: Record<string, Record<string, string>>;
   constructor() {
     // Default to Traditional Chinese; will be updated from config on init
     this.locale = 'zh-TW';
@@ -995,12 +987,12 @@ class I18n {
    * @param {Object} params - Optional parameters for interpolation
    * @returns {string} Translated string
    */
-  t(key, params = {}) {
+  t(key: string, params: Record<string, string | number> = {}) {
     let text = this.translations[this.locale]?.[key] || key;
     
     // Simple parameter interpolation
     Object.keys(params).forEach(param => {
-      text = text.replace(`{${param}}`, params[param]);
+      text = text.replace(`{${param}}`, String(params[param]));
     });
     
     return text;
@@ -1010,7 +1002,7 @@ class I18n {
    * Set current locale
    * @param {string} locale - Locale code (zh-TW or en-US)
    */
-  setLocale(locale) {
+  setLocale(locale: string) {
     if (!this.translations[locale]) {
       console.warn(`Locale ${locale} not supported, falling back to zh-TW`);
       locale = 'zh-TW';
@@ -1057,7 +1049,7 @@ class I18n {
     });
 
     // Update placeholder attributes
-    document.querySelectorAll('[data-i18n-placeholder]').forEach(element => {
+    document.querySelectorAll<HTMLInputElement>('[data-i18n-placeholder]').forEach(element => {
       const key = element.getAttribute('data-i18n-placeholder');
       element.placeholder = this.t(key);
     });
@@ -1074,7 +1066,7 @@ class I18n {
     const observer = new MutationObserver((mutations) => {
       mutations.forEach((mutation) => {
         mutation.addedNodes.forEach((node) => {
-          if (node.nodeType === 1 && node.hasAttribute('data-i18n')) {
+          if (node instanceof Element && node.hasAttribute('data-i18n')) {
             const key = node.getAttribute('data-i18n');
             const translated = this.t(key);
             node.textContent = translated;

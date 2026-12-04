@@ -2,11 +2,11 @@
  * Settings Page Logic
  */
 
-import '../../utils/polyfill.js';
-import i18n from '../../i18n/index.js';
-import { applyTheme } from '../../utils/theme.js';
-import { getLastUsedAccount, deleteOTPSecret, getAccountsWithProfiles, bindProfile, unbindProfile } from '../../utils/credentialsStore.js';
-import { getDalamudVersionDisplay } from './dalamudVersion.js';
+import '../../utils/polyfill.ts';
+import i18n from '../../i18n/index.ts';
+import { applyTheme } from '../../utils/theme.ts';
+import { getLastUsedAccount, deleteOTPSecret, getAccountsWithProfiles, bindProfile, unbindProfile } from '../../utils/credentialsStore.ts';
+import { getDalamudVersionDisplay } from './dalamudVersion.ts';
 
 let currentConfig = null;
 let currentGlobalConfig = null;
@@ -58,7 +58,7 @@ async function init() {
   window.close = function() {
     console.log('[Settings] window.close() triggered. Call stack:', new Error().stack);
     if (originalClose) {
-      originalClose.apply(this, arguments);
+      originalClose.call(this);
     }
   };
   
@@ -119,7 +119,7 @@ function initTabNavigation() {
   
   tabButtons.forEach(button => {
     button.addEventListener('click', () => {
-      const tabId = button.dataset.tab;
+      const tabId = (button as HTMLElement).dataset.tab;
       switchTab(tabId);
     });
   });
@@ -179,7 +179,7 @@ async function loadConfig(profile = null, applyVisuals = false) {
 function updateDebugOnlyVisibility() {
   const isDebug = currentGlobalConfig?.developmentMode || false;
   document.querySelectorAll('.debug-only').forEach(el => {
-    el.style.display = isDebug ? '' : 'none';
+    (el as HTMLElement).style.display = isDebug ? '' : 'none';
   });
 }
 
@@ -223,13 +223,13 @@ function populateForm(config, applyVisuals = false) {
   
   // General settings
   if (config.launcher) {
-    document.getElementById('language').value = config.launcher.language || 'zh-TW';
+    (document.getElementById('language') as HTMLSelectElement).value = config.launcher.language || 'zh-TW';
     if (applyVisuals) {
       i18n.setLocale(config.launcher.language || 'zh-TW');
     }
     
     const savedTheme = config.launcher.theme || 'dark';
-    const themeRadio = document.querySelector(`input[name="theme"][value="${savedTheme}"]`);
+    const themeRadio = (document.querySelector(`input[name="theme"][value="${savedTheme}"]`) as HTMLInputElement);
     if (themeRadio) themeRadio.checked = true;
     if (applyVisuals) {
       applyTheme(savedTheme);
@@ -240,26 +240,26 @@ function populateForm(config, applyVisuals = false) {
   // Wine settings
   if (config.wine) {
     console.log('[Settings] Populating Wine settings:', JSON.stringify(config.wine));
-    document.getElementById('metalFxEnabled').checked = config.wine.metalFxSpatialEnabled || false;
-    document.getElementById('metalFxFactor').value = config.wine.metalFxSpatialFactor || 2.0;
-    document.getElementById('metalFxFactor').disabled = !document.getElementById('metalFxEnabled').checked;
+    (document.getElementById('metalFxEnabled') as HTMLInputElement).checked = config.wine.metalFxSpatialEnabled || false;
+    (document.getElementById('metalFxFactor') as HTMLInputElement).value = config.wine.metalFxSpatialFactor || 2.0;
+    (document.getElementById('metalFxFactor') as HTMLInputElement).disabled = !(document.getElementById('metalFxEnabled') as HTMLInputElement).checked;
     updateMetalFxFactorValue(config.wine.metalFxSpatialFactor || 2.0);
-    document.getElementById('hudEnabled').checked = config.wine.metal3PerformanceOverlay || false;
-    document.getElementById('hudScale').value = config.wine.hudScale || 1.0;
+    (document.getElementById('hudEnabled') as HTMLInputElement).checked = config.wine.metal3PerformanceOverlay || false;
+    (document.getElementById('hudScale') as HTMLInputElement).value = config.wine.hudScale || 1.0;
     updateHudScaleValue(config.wine.hudScale || 1.0);
-    document.getElementById('nativeResolution').checked = config.wine.nativeResolution || false;
-    document.getElementById('maxFramerate').value = config.wine.maxFramerate || 60;
-    document.getElementById('fsyncEnabled').checked = config.wine.fsyncEnabled || false;
-    document.getElementById('msyncEnabled').checked = config.wine.msync !== undefined ? config.wine.msync : true;
-    document.getElementById('useHomeAlias').checked = config.wine.useHomeAlias || false;
-    document.getElementById('wineDebug').value = config.wine.wineDebug || '';
-    console.log('[Settings] wineDebug value from config:', config.wine.wineDebug, '-> input set to:', document.getElementById('wineDebug').value);
+    (document.getElementById('nativeResolution') as HTMLInputElement).checked = config.wine.nativeResolution || false;
+    (document.getElementById('maxFramerate') as HTMLInputElement).value = config.wine.maxFramerate || 60;
+    (document.getElementById('fsyncEnabled') as HTMLInputElement).checked = config.wine.fsyncEnabled || false;
+    (document.getElementById('msyncEnabled') as HTMLInputElement).checked = config.wine.msync !== undefined ? config.wine.msync : true;
+    (document.getElementById('useHomeAlias') as HTMLInputElement).checked = config.wine.useHomeAlias || false;
+    (document.getElementById('wineDebug') as HTMLInputElement).value = config.wine.wineDebug || '';
+    console.log('[Settings] wineDebug value from config:', config.wine.wineDebug, '-> input set to:', (document.getElementById('wineDebug') as HTMLInputElement).value);
     
     // Keyboard mapping (macOS only)
-    document.getElementById('leftOptionMapping').value = config.wine.leftOptionIsAlt !== undefined ? String(config.wine.leftOptionIsAlt) : 'true';
-    document.getElementById('rightOptionMapping').value = config.wine.rightOptionIsAlt !== undefined ? String(config.wine.rightOptionIsAlt) : 'true';
-    document.getElementById('leftCommandMapping').value = config.wine.leftCommandIsCtrl !== undefined ? String(config.wine.leftCommandIsCtrl) : 'true';
-    document.getElementById('rightCommandMapping').value = config.wine.rightCommandIsCtrl !== undefined ? String(config.wine.rightCommandIsCtrl) : 'true';
+    (document.getElementById('leftOptionMapping') as HTMLSelectElement).value = config.wine.leftOptionIsAlt !== undefined ? String(config.wine.leftOptionIsAlt) : 'true';
+    (document.getElementById('rightOptionMapping') as HTMLSelectElement).value = config.wine.rightOptionIsAlt !== undefined ? String(config.wine.rightOptionIsAlt) : 'true';
+    (document.getElementById('leftCommandMapping') as HTMLSelectElement).value = config.wine.leftCommandIsCtrl !== undefined ? String(config.wine.leftCommandIsCtrl) : 'true';
+    (document.getElementById('rightCommandMapping') as HTMLSelectElement).value = config.wine.rightCommandIsCtrl !== undefined ? String(config.wine.rightCommandIsCtrl) : 'true';
     
 
   }
@@ -271,13 +271,13 @@ function populateForm(config, applyVisuals = false) {
   
   // Dalamud settings
   if (config.dalamud) {
-    document.getElementById('dalamudEnabled').checked = config.dalamud.enabled || false;
-    document.getElementById('injectDelay').value = config.dalamud.injectDelay || 5000;
-    document.getElementById('safeMode').checked = config.dalamud.safeMode || false;
+    (document.getElementById('dalamudEnabled') as HTMLInputElement).checked = config.dalamud.enabled || false;
+    (document.getElementById('injectDelay') as HTMLInputElement).value = config.dalamud.injectDelay || 5000;
+    (document.getElementById('safeMode') as HTMLInputElement).checked = config.dalamud.safeMode || false;
     const repoUrls = (config.dalamud.pluginRepoUrl || '').split(';').map(u => u.trim()).filter(Boolean);
-    document.getElementById('pluginRepoUrl').value = repoUrls.join('\n');
-    document.getElementById('entryPointMode').checked = config.dalamud.useEntryPoint ?? true;
-    document.getElementById('useLatestPreRelease').checked = config.dalamud.useLatestPreRelease || false;
+    (document.getElementById('pluginRepoUrl') as HTMLTextAreaElement).value = repoUrls.join('\n');
+    (document.getElementById('entryPointMode') as HTMLInputElement).checked = config.dalamud.useEntryPoint ?? true;
+    (document.getElementById('useLatestPreRelease') as HTMLInputElement).checked = config.dalamud.useLatestPreRelease || false;
     syncPreReleaseVersionVisibility();
     if (dalamudVersionInitialized) loadDalamudVersion();
   }
@@ -289,49 +289,49 @@ function populateForm(config, applyVisuals = false) {
 function collectFormData() {
   const formData = {
     launcher: {
-      language: document.getElementById('language').value,
-      theme: document.querySelector('input[name="theme"]:checked')?.value || 'dark',
+      language: (document.getElementById('language') as HTMLSelectElement).value,
+      theme: (document.querySelector('input[name="theme"]:checked') as HTMLInputElement)?.value || 'dark',
       description: profileDescriptions[currentSelectedProfile] || ''
     },
     game: currentConfig?.game || {},
     wine: {
-      metalFxSpatialEnabled: document.getElementById('metalFxEnabled').checked,
-      metalFxSpatialFactor: parseFloat(document.getElementById('metalFxFactor').value),
-      metal3PerformanceOverlay: document.getElementById('hudEnabled').checked,
-      hudScale: parseFloat(document.getElementById('hudScale').value),
-      nativeResolution: document.getElementById('nativeResolution').checked,
-      maxFramerate: parseInt(document.getElementById('maxFramerate').value),
-      fsyncEnabled: document.getElementById('fsyncEnabled').checked,
-      msync: document.getElementById('msyncEnabled').checked,
-      useHomeAlias: document.getElementById('useHomeAlias').checked,
-      wineDebug: document.getElementById('wineDebug').value,
-      leftOptionIsAlt: document.getElementById('leftOptionMapping').value === 'true',
-      rightOptionIsAlt: document.getElementById('rightOptionMapping').value === 'true',
-      leftCommandIsCtrl: document.getElementById('leftCommandMapping').value === 'true',
-      rightCommandIsCtrl: document.getElementById('rightCommandMapping').value === 'true'
+      metalFxSpatialEnabled: (document.getElementById('metalFxEnabled') as HTMLInputElement).checked,
+      metalFxSpatialFactor: parseFloat((document.getElementById('metalFxFactor') as HTMLInputElement).value),
+      metal3PerformanceOverlay: (document.getElementById('hudEnabled') as HTMLInputElement).checked,
+      hudScale: parseFloat((document.getElementById('hudScale') as HTMLInputElement).value),
+      nativeResolution: (document.getElementById('nativeResolution') as HTMLInputElement).checked,
+      maxFramerate: parseInt((document.getElementById('maxFramerate') as HTMLInputElement).value),
+      fsyncEnabled: (document.getElementById('fsyncEnabled') as HTMLInputElement).checked,
+      msync: (document.getElementById('msyncEnabled') as HTMLInputElement).checked,
+      useHomeAlias: (document.getElementById('useHomeAlias') as HTMLInputElement).checked,
+      wineDebug: (document.getElementById('wineDebug') as HTMLInputElement).value,
+      leftOptionIsAlt: (document.getElementById('leftOptionMapping') as HTMLSelectElement).value === 'true',
+      rightOptionIsAlt: (document.getElementById('rightOptionMapping') as HTMLSelectElement).value === 'true',
+      leftCommandIsCtrl: (document.getElementById('leftCommandMapping') as HTMLSelectElement).value === 'true',
+      rightCommandIsCtrl: (document.getElementById('rightCommandMapping') as HTMLSelectElement).value === 'true'
     },
     protonGe: {
-      dxvkHudEnabled: document.getElementById('protongeDxvkHudEnabled')?.checked || false,
-      maxFramerate: parseInt(document.getElementById('protongeMaxFramerate')?.value || 60),
+      dxvkHudEnabled: (document.getElementById('protongeDxvkHudEnabled') as HTMLInputElement)?.checked || false,
+      maxFramerate: parseInt((document.getElementById('protongeMaxFramerate') as HTMLInputElement)?.value || '60'),
       gameModeEnabled: false, // GameMode disabled by default due to compatibility issues
-      esyncEnabled: document.getElementById('protongeEsyncEnabled')?.checked !== false,
-      fsyncEnabled: document.getElementById('protongeFsyncEnabled')?.checked !== false,
-      wineAlsaSpacialEnabled: document.getElementById('protongeWineAlsaSpacialEnabled')?.checked || false,
-      wineAlsaChannels: document.getElementById('protongeWineAlsaChannels')?.value ? parseInt(document.getElementById('protongeWineAlsaChannels').value) : null,
-      useProtonOptiscaler: document.getElementById('protongeUseProtonOptiscaler')?.checked || false,
-      useProtonDiscordBridge: document.getElementById('protongeUseProtonDiscordBridge')?.checked || false,
-      wineDebug: document.getElementById('protongeWineDebug')?.value || '',
-      extraEnvironmentVariables: parseExtraEnvVars(document.getElementById('protongeExtraEnvVars')?.value || ''),
-      launchOptions: document.getElementById('protongeLaunchOptions')?.value || '%command%'
+      esyncEnabled: (document.getElementById('protongeEsyncEnabled') as HTMLInputElement)?.checked !== false,
+      fsyncEnabled: (document.getElementById('protongeFsyncEnabled') as HTMLInputElement)?.checked !== false,
+      wineAlsaSpacialEnabled: (document.getElementById('protongeWineAlsaSpacialEnabled') as HTMLInputElement)?.checked || false,
+      wineAlsaChannels: (document.getElementById('protongeWineAlsaChannels') as HTMLInputElement)?.value ? parseInt((document.getElementById('protongeWineAlsaChannels') as HTMLInputElement).value) : null,
+      useProtonOptiscaler: (document.getElementById('protongeUseProtonOptiscaler') as HTMLInputElement)?.checked || false,
+      useProtonDiscordBridge: (document.getElementById('protongeUseProtonDiscordBridge') as HTMLInputElement)?.checked || false,
+      wineDebug: (document.getElementById('protongeWineDebug') as HTMLInputElement)?.value || '',
+      extraEnvironmentVariables: parseExtraEnvVars((document.getElementById('protongeExtraEnvVars') as HTMLTextAreaElement)?.value || ''),
+      launchOptions: (document.getElementById('protongeLaunchOptions') as HTMLInputElement)?.value || '%command%'
     },
     discordRpc: {},
     dalamud: {
-      enabled: document.getElementById('dalamudEnabled').checked,
-      injectDelay: parseInt(document.getElementById('injectDelay').value),
-      safeMode: document.getElementById('safeMode').checked,
-      pluginRepoUrl: (document.getElementById('pluginRepoUrl').value || '').split('\n').map(u => u.trim()).filter(Boolean).join(';'),
-      useEntryPoint: document.getElementById('entryPointMode').checked,
-      useLatestPreRelease: document.getElementById('useLatestPreRelease').checked
+      enabled: (document.getElementById('dalamudEnabled') as HTMLInputElement).checked,
+      injectDelay: parseInt((document.getElementById('injectDelay') as HTMLInputElement).value),
+      safeMode: (document.getElementById('safeMode') as HTMLInputElement).checked,
+      pluginRepoUrl: ((document.getElementById('pluginRepoUrl') as HTMLTextAreaElement).value || '').split('\n').map(u => u.trim()).filter(Boolean).join(';'),
+      useEntryPoint: (document.getElementById('entryPointMode') as HTMLInputElement).checked,
+      useLatestPreRelease: (document.getElementById('useLatestPreRelease') as HTMLInputElement).checked
     }
   };
   return formData;
@@ -342,9 +342,9 @@ async function loadGlobalConfig() {
     const response = await window.xivtc.backend.call('/api/config/global', { method: 'GET' });
     if (!response.ok || !response.data) throw new Error(response.data?.error?.message || response.statusText || 'Load failed');
     currentGlobalConfig = response.data.success ? response.data.data : response.data;
-    document.getElementById('debugLogging').checked = currentGlobalConfig.developmentMode === true;
-    document.getElementById('enablePreRelease').checked = currentGlobalConfig.enablePreRelease === true;
-    document.getElementById('gamePath').value = currentGlobalConfig.gamePath || '';
+    (document.getElementById('debugLogging') as HTMLInputElement).checked = currentGlobalConfig.developmentMode === true;
+    (document.getElementById('enablePreRelease') as HTMLInputElement).checked = currentGlobalConfig.enablePreRelease === true;
+    (document.getElementById('gamePath') as HTMLInputElement).value = currentGlobalConfig.gamePath || '';
     updateDebugOnlyVisibility();
   } catch (error) {
     console.error('[Settings] Failed to load global settings:', error);
@@ -354,9 +354,9 @@ async function loadGlobalConfig() {
 
 function collectGlobalConfig() {
   return {
-    developmentMode: document.getElementById('debugLogging').checked,
-    enablePreRelease: document.getElementById('enablePreRelease').checked,
-    gamePath: document.getElementById('gamePath').value,
+    developmentMode: (document.getElementById('debugLogging') as HTMLInputElement).checked,
+    enablePreRelease: (document.getElementById('enablePreRelease') as HTMLInputElement).checked,
+    gamePath: (document.getElementById('gamePath') as HTMLInputElement).value,
     showDalamudTab: currentGlobalConfig?.showDalamudTab === true
   };
 }
@@ -455,7 +455,7 @@ async function persistConfig(closeWindow) {
   } catch (error) {
     console.error('[Settings] Failed to save configuration:', error);
     hideLoadingOverlay();
-    showError(error.message || i18n.t('settings.save_failed'));
+    showError((error instanceof Error && error.message) || i18n.t('settings.save_failed'));
   }
 }
 
@@ -490,7 +490,7 @@ function initGlobalTab() {
       }
     } catch (error) {
       console.error('[Settings] Failed to open log folder:', error);
-      alert(`${i18n.t('settings.general.open_log_failed')}\n${error.message}`);
+      alert(`${i18n.t('settings.general.open_log_failed')}\n${error instanceof Error ? error.message : String(error)}`);
     }
   });
 
@@ -517,7 +517,7 @@ function initGlobalTab() {
           return;
         }
         
-        document.getElementById('gamePath').value = result.path;
+        (document.getElementById('gamePath') as HTMLInputElement).value = result.path;
       }
     } catch (error) {
       console.error('[Settings] Failed to browse game path:', error);
@@ -530,7 +530,7 @@ function initGlobalTab() {
  */
 function initGeneralTab() {
   document.getElementById('language').addEventListener('change', (e) => {
-    i18n.setLocale(e.target.value);
+    i18n.setLocale((e.target as HTMLInputElement).value);
     i18n.updateElements();
   });
   
@@ -579,18 +579,18 @@ function initWineTab() {
   // MetalFX Factor slider
   const metalFxFactorSlider = document.getElementById('metalFxFactor');
   metalFxFactorSlider.addEventListener('input', (e) => {
-    updateMetalFxFactorValue(parseFloat(e.target.value));
+    updateMetalFxFactorValue(parseFloat((e.target as HTMLInputElement).value));
   });
   
   // HUD scale slider
   const hudScaleSlider = document.getElementById('hudScale');
   hudScaleSlider.addEventListener('input', (e) => {
-    updateHudScaleValue(parseFloat(e.target.value));
+    updateHudScaleValue(parseFloat((e.target as HTMLInputElement).value));
   });
   
   // MetalFX toggle affects factor slider
   document.getElementById('metalFxEnabled').addEventListener('change', (e) => {
-    document.getElementById('metalFxFactor').disabled = !e.target.checked;
+    (document.getElementById('metalFxFactor') as HTMLInputElement).disabled = !(e.target as HTMLInputElement).checked;
   });
   
   // Wine tools
@@ -676,8 +676,8 @@ function renderDiscordRpcStatus(message, hasError = false) {
 }
 
 function updateDiscordRpcButtonStates(installed) {
-  const installButton = document.getElementById('installDiscordRpcButton');
-  const removeButton = document.getElementById('removeDiscordRpcButton');
+  const installButton = (document.getElementById('installDiscordRpcButton') as HTMLButtonElement);
+  const removeButton = (document.getElementById('removeDiscordRpcButton') as HTMLButtonElement);
   if (installButton) installButton.disabled = installed;
   if (removeButton) removeButton.disabled = !installed;
 }
@@ -787,22 +787,22 @@ function initProtonGeTab() {
   console.log('[Settings] Loading ProtonGe settings:', config);
   
   // Graphics
-  document.getElementById('protongeDxvkHudEnabled').checked = config.dxvkHudEnabled || false;
-  document.getElementById('protongeMaxFramerate').value = config.maxFramerate || 60;
+  (document.getElementById('protongeDxvkHudEnabled') as HTMLInputElement).checked = config.dxvkHudEnabled || false;
+  (document.getElementById('protongeMaxFramerate') as HTMLInputElement).value = config.maxFramerate || 60;
   
   // Performance - GameMode is now disabled by default and hidden from UI
   // document.getElementById('protongeGameModeEnabled').checked = config.gameModeEnabled !== false;
   
   // Advanced
-  document.getElementById('protongeEsyncEnabled').checked = config.esyncEnabled !== false; // default true
-  document.getElementById('protongeFsyncEnabled').checked = config.fsyncEnabled !== false; // default true
-  document.getElementById('protongeWineAlsaSpacialEnabled').checked = config.wineAlsaSpacialEnabled || false;
-  document.getElementById('protongeWineAlsaChannels').value = config.wineAlsaChannels !== undefined && config.wineAlsaChannels !== null ? config.wineAlsaChannels : '';
-  document.getElementById('protongeUseProtonOptiscaler').checked = config.useProtonOptiscaler || false;
-  document.getElementById('protongeUseProtonDiscordBridge').checked = config.useProtonDiscordBridge || false;
-  document.getElementById('protongeWineDebug').value = config.wineDebug || '';
-  document.getElementById('protongeExtraEnvVars').value = formatExtraEnvVars(config.extraEnvironmentVariables || {});
-  document.getElementById('protongeLaunchOptions').value = config.launchOptions || '%command%';
+  (document.getElementById('protongeEsyncEnabled') as HTMLInputElement).checked = config.esyncEnabled !== false; // default true
+  (document.getElementById('protongeFsyncEnabled') as HTMLInputElement).checked = config.fsyncEnabled !== false; // default true
+  (document.getElementById('protongeWineAlsaSpacialEnabled') as HTMLInputElement).checked = config.wineAlsaSpacialEnabled || false;
+  (document.getElementById('protongeWineAlsaChannels') as HTMLInputElement).value = config.wineAlsaChannels !== undefined && config.wineAlsaChannels !== null ? config.wineAlsaChannels : '';
+  (document.getElementById('protongeUseProtonOptiscaler') as HTMLInputElement).checked = config.useProtonOptiscaler || false;
+  (document.getElementById('protongeUseProtonDiscordBridge') as HTMLInputElement).checked = config.useProtonDiscordBridge || false;
+  (document.getElementById('protongeWineDebug') as HTMLInputElement).value = config.wineDebug || '';
+  (document.getElementById('protongeExtraEnvVars') as HTMLTextAreaElement).value = formatExtraEnvVars(config.extraEnvironmentVariables || {});
+  (document.getElementById('protongeLaunchOptions') as HTMLInputElement).value = config.launchOptions || '%command%';
 }
 
 
@@ -823,7 +823,7 @@ function initDalamudTab() {
  * Handle test launch button click
  */
 async function handleTestLaunch() {
-  const button = document.getElementById('testLaunchButton');
+  const button = (document.getElementById('testLaunchButton') as HTMLButtonElement);
   const originalText = button.textContent;
   const overlay = document.getElementById('gameRunningOverlay');
   const exitCodeDialog = document.getElementById('exitCodeDialog');
@@ -869,7 +869,7 @@ async function handleTestLaunch() {
     }
   } catch (error) {
     console.error(launched ? '[Settings] Wait for exit error:' : '[Settings] Test launch exception:', error);
-    if (!launched) alert(i18n.t('settings.general.test_failed') + ': ' + error.message);
+    if (!launched) alert(i18n.t('settings.general.test_failed') + ': ' + (error instanceof Error ? error.message : String(error)));
   } finally {
     overlay.style.display = 'none';
     button.disabled = false;
@@ -885,7 +885,7 @@ async function loadDalamudVersion() {
   for (const id of ['dalamudUpstreamVersion', 'dalamudTcVersion', 'dalamudPreReleaseVersion']) {
     document.getElementById(id).textContent = '—';
   }
-  const useLatestPreRelease = document.getElementById('useLatestPreRelease').checked;
+  const useLatestPreRelease = (document.getElementById('useLatestPreRelease') as HTMLInputElement).checked;
   try {
     const response = await window.xivtc.backend.call(`/api/dalamud/status?useLatestPreRelease=${useLatestPreRelease}`);
     if (requestId !== dalamudVersionRequestId) return;
@@ -904,11 +904,11 @@ async function loadDalamudVersion() {
 function syncPreReleaseVersionVisibility() {
   document.getElementById('dalamudPreReleaseVersionGroup').classList.toggle(
     'hidden',
-    !document.getElementById('useLatestPreRelease').checked
+    !(document.getElementById('useLatestPreRelease') as HTMLInputElement).checked
   );
 }
 
-function renderDalamudVersion(status) {
+function renderDalamudVersion(status?: Parameters<typeof getDalamudVersionDisplay>[0]) {
   const version = getDalamudVersionDisplay(status);
   if (version.error) {
     renderDalamudVersionError();
@@ -958,7 +958,7 @@ function initAboutTab() {
     link.addEventListener('click', async (e) => {
       e.preventDefault();
       try {
-        await window.xivtc.openExternal(link.href);
+        await window.xivtc.openExternal((link as HTMLAnchorElement).href);
       } catch (error) {
         console.error('[Settings] Failed to open external link:', error);
       }
@@ -1008,7 +1008,7 @@ function setupEventListeners() {
   
   // Close Konami Code dialog when clicking overlay background
   document.getElementById('konamiCodeOverlay').addEventListener('click', async (e) => {
-    if (e.target.id === 'konamiCodeOverlay') {
+    if ((e.target as HTMLElement).id === 'konamiCodeOverlay') {
       hideKonamiCodeDialog();
     }
   });
@@ -1269,7 +1269,7 @@ async function initProfileSection() {
 
   // Setup Edit Description Modal elements
   const editDescModal = document.getElementById('editProfileDescModal');
-  const editDescInput = document.getElementById('editProfileDescInput');
+  const editDescInput = (document.getElementById('editProfileDescInput') as HTMLInputElement);
   const editDescCancelBtn = document.getElementById('editProfileDescCancelBtn');
   const editDescConfirmBtn = document.getElementById('editProfileDescConfirmBtn');
   let editingProfileDescName = '';
@@ -1456,7 +1456,7 @@ async function initProfileSection() {
             }
           } catch (err) {
             console.error('[Settings] Failed to switch profile:', err);
-            showError(err.message || i18n.t('settings.save_failed'));
+            showError((err instanceof Error && err.message) || i18n.t('settings.save_failed'));
           } finally {
             hideLoadingOverlay();
           }
@@ -1513,7 +1513,7 @@ async function initProfileSection() {
               }
             } catch (err) {
               console.error('[Settings] Failed to delete profile:', err);
-              showError(err.message || i18n.t('settings.save_failed'));
+              showError((err instanceof Error && err.message) || i18n.t('settings.save_failed'));
             } finally {
               hideLoadingOverlay();
             }
@@ -1534,9 +1534,9 @@ async function initProfileSection() {
   const modal = document.getElementById('addProfileModal');
   const cancelBtn = document.getElementById('addProfileCancelBtn');
   const confirmBtn = document.getElementById('addProfileConfirmBtn');
-  const nameInput = document.getElementById('newProfileNameInput');
-  const descInput = document.getElementById('newProfileDescInput');
-  const copyCheckbox = document.getElementById('copyDefaultSettingsCheckbox');
+  const nameInput = (document.getElementById('newProfileNameInput') as HTMLInputElement);
+  const descInput = (document.getElementById('newProfileDescInput') as HTMLInputElement);
+  const copyCheckbox = (document.getElementById('copyDefaultSettingsCheckbox') as HTMLInputElement);
 
   addButton.addEventListener('click', () => {
     if (modal && nameInput && descInput && copyCheckbox) {
@@ -1636,7 +1636,7 @@ async function initProfileSection() {
         }
       } catch (err) {
         console.error('[Settings] Failed to add profile:', err);
-        showError(err.message || i18n.t('settings.save_failed'));
+        showError((err instanceof Error && err.message) || i18n.t('settings.save_failed'));
       } finally {
         hideLoadingOverlay();
       }

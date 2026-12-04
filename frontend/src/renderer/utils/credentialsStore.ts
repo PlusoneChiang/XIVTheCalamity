@@ -3,13 +3,24 @@
  * Manages saved accounts with encrypted passwords and OTP secrets in a unified storage
  */
 
-import { encryptText, decryptText } from './crypto.js';
-import { getEncryptionKey } from './keyManager.js';
+import { encryptText, decryptText } from './crypto.ts';
+import { getEncryptionKey } from './keyManager.ts';
 
 const CREDENTIALS_TYPE = 'credentials';
 
+type StoredAccount = {
+  email: string;
+  password?: string | null;
+  otpSecret?: string | null;
+  savedAt: number;
+  lastUsedAt?: number;
+  autoFillOTP?: boolean;
+  boundProfile?: string;
+};
+type CredentialStore = Record<string, StoredAccount>;
+
 // Legacy Key Derivation (using the old, buggy salt mapping for backward compatibility during migration)
-async function legacyDeriveKey(password, salt) {
+async function legacyDeriveKey(password: string, salt: string) {
   const encoder = new TextEncoder();
   const passwordBuffer = encoder.encode(password);
   const saltBuffer = encoder.encode(salt);
@@ -37,7 +48,7 @@ async function legacyDeriveKey(password, salt) {
 }
 
 // Legacy Decrypt (using the old, buggy salt mapping for backward compatibility during migration)
-async function legacyDecryptText(encryptedBase64, password) {
+async function legacyDecryptText(encryptedBase64: string, password: string) {
   const combined = Uint8Array.from(atob(encryptedBase64), c => c.charCodeAt(0));
   const salt = combined.slice(0, 16);
   const iv = combined.slice(16, 28);
@@ -56,7 +67,7 @@ async function legacyDecryptText(encryptedBase64, password) {
   return decoder.decode(decrypted);
 }
 
-let migrationPromise = null;
+let migrationPromise: Promise<void> | null = null;
 
 /**
  * Migration helper to convert legacy passwords.json and otp_secrets.json to credentials.json
@@ -93,7 +104,7 @@ async function migrateCredentials() {
     }
     
     const masterPassword = await getEncryptionKey();
-    const migratedStore = {};
+    const migratedStore: CredentialStore = {};
     
     // Decrypt and migrate accounts from legacy passwords
     for (const email of Object.keys(legacyPasswords)) {
@@ -211,7 +222,7 @@ async function loadStore() {
     await migrationPromise;
   }
   
-  let store = {};
+  let store: CredentialStore = {};
   try {
     const result = await window.xivtc.storage.load(CREDENTIALS_TYPE);
     if (result.success && result.data) {
@@ -226,7 +237,7 @@ async function loadStore() {
 /**
  * Save store data
  */
-async function saveStore(store) {
+async function saveStore(store: CredentialStore) {
   try {
     const result = await window.xivtc.storage.save(CREDENTIALS_TYPE, store);
     return result.success;
@@ -286,7 +297,7 @@ export async function getLastUsedAccount() {
  * @param {string} email
  * @returns {Promise<object|null>}
  */
-export async function getAccount(email) {
+export async function getAccount(email: string) {
   try {
     const store = await loadStore();
     const acc = store[email];
@@ -310,7 +321,7 @@ export async function getAccount(email) {
  * @param {string} password - Plain text password (will be encrypted)
  * @returns {Promise<boolean>}
  */
-export async function savePassword(email, password) {
+export async function savePassword(email: string, password: string) {
   try {
     const store = await loadStore();
     const masterPassword = await getEncryptionKey();
@@ -362,7 +373,7 @@ export async function savePassword(email, password) {
  * @param {string} otpSecret - Plain text OTP secret (will be encrypted)
  * @returns {Promise<boolean>}
  */
-export async function saveOTPSecret(email, otpSecret) {
+export async function saveOTPSecret(email: string, otpSecret: string) {
   try {
     const store = await loadStore();
     const masterPassword = await getEncryptionKey();
@@ -400,7 +411,7 @@ export async function saveOTPSecret(email, otpSecret) {
  * @param {string} email
  * @returns {Promise<boolean>}
  */
-export async function deleteOTPSecret(email) {
+export async function deleteOTPSecret(email: string) {
   try {
     const store = await loadStore();
     if (store[email]) {
@@ -429,7 +440,7 @@ export async function deleteOTPSecret(email) {
  * @param {string} email
  * @returns {Promise<boolean>}
  */
-export async function deleteAccount(email) {
+export async function deleteAccount(email: string) {
   try {
     const store = await loadStore();
     if (store[email]) {
@@ -452,7 +463,7 @@ export async function deleteAccount(email) {
  * @param {string} email
  * @returns {Promise<string|null>}
  */
-export async function getDecryptedPassword(email) {
+export async function getDecryptedPassword(email: string) {
   try {
     const store = await loadStore();
     const acc = store[email];
@@ -471,7 +482,7 @@ export async function getDecryptedPassword(email) {
  * @param {string} email
  * @returns {Promise<string|null>}
  */
-export async function getDecryptedOTPSecret(email) {
+export async function getDecryptedOTPSecret(email: string) {
   try {
     const store = await loadStore();
     const acc = store[email];
@@ -490,7 +501,7 @@ export async function getDecryptedOTPSecret(email) {
  * @param {string} email
  * @returns {Promise<boolean>}
  */
-export async function hasOTPSecret(email) {
+export async function hasOTPSecret(email: string) {
   try {
     const store = await loadStore();
     return !!(store[email] && store[email].otpSecret);
@@ -505,7 +516,7 @@ export async function hasOTPSecret(email) {
  * @param {string} email
  * @returns {Promise<boolean>}
  */
-export async function getAutoFillOTP(email) {
+export async function getAutoFillOTP(email: string) {
   try {
     const store = await loadStore();
     return store[email]?.autoFillOTP ?? false;
@@ -521,7 +532,7 @@ export async function getAutoFillOTP(email) {
  * @param {boolean} autoFillOTP
  * @returns {Promise<boolean>}
  */
-export async function saveAutoFillOTP(email, autoFillOTP) {
+export async function saveAutoFillOTP(email: string, autoFillOTP: boolean) {
   try {
     const store = await loadStore();
     if (store[email]) {
@@ -544,7 +555,7 @@ export async function saveAutoFillOTP(email, autoFillOTP) {
  * @param {string} email
  * @returns {Promise<string>}
  */
-export async function getBoundProfile(email) {
+export async function getBoundProfile(email: string) {
   try {
     const store = await loadStore();
     return store[email]?.boundProfile || 'default';
@@ -560,7 +571,7 @@ export async function getBoundProfile(email) {
  * @param {string} profileName
  * @returns {Promise<boolean>}
  */
-export async function bindProfile(email, profileName) {
+export async function bindProfile(email: string, profileName: string) {
   try {
     const store = await loadStore();
     if (store[email]) {
@@ -583,7 +594,7 @@ export async function bindProfile(email, profileName) {
  * @param {string} profileName
  * @returns {Promise<void>}
  */
-export async function unbindProfile(profileName) {
+export async function unbindProfile(profileName: string) {
   try {
     const store = await loadStore();
     let changed = false;
@@ -607,7 +618,7 @@ export async function unbindProfile(profileName) {
  * @param {string} activeProfile
  * @returns {Promise<string|null>}
  */
-export async function initializeAccountProfileBindings(activeProfile) {
+export async function initializeAccountProfileBindings(activeProfile: string) {
   try {
     const store = await loadStore();
     const lastUsedEmail = await getLastUsedAccount();

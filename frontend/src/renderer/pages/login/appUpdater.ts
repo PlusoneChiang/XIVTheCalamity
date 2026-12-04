@@ -1,4 +1,4 @@
-import { ipcFetch } from '../../utils/ipc.js';
+import { ipcFetch } from '../../utils/ipc.ts';
 /**
  * App Auto-Update UI Manager
  * Handles launcher self-update notifications as a floating dialog.
@@ -6,12 +6,12 @@ import { ipcFetch } from '../../utils/ipc.js';
  * wait until the check completes and the user responds.
  */
 
-import i18n from '../../i18n/index.js';
-import { showTitleBarProgress, hideTitleBarProgress } from './login.js';
-import { parseReleaseNotes } from './releaseNotes.js';
+import i18n from '../../i18n/index.ts';
+import { showTitleBarProgress, hideTitleBarProgress } from './login.ts';
+import { parseReleaseNotes } from './releaseNotes.ts';
 
 let updateState = 'idle'; // idle | checking | available | downloading | downloaded | error
-let pendingVersion = null;
+let pendingVersion: string | null = null;
 let resolveUpdatePromise = null;
 let initialCheckDone = false;
 
@@ -31,7 +31,7 @@ export async function initAppUpdater() {
 
   console.log('[APP-UPDATE] Starting blocking update check');
 
-  return new Promise((resolve) => {
+  return new Promise<void>((resolve) => {
     resolveUpdatePromise = resolve;
 
     window.xivtc.updater.onChecking(() => {
@@ -83,7 +83,7 @@ export async function initAppUpdater() {
 
     window.xivtc.updater.onError((data) => {
       if (data.operation === 'install') {
-        const error = document.querySelector('.app-update-install-error');
+        const error = document.querySelector<HTMLElement>('.app-update-install-error');
         if (error) {
           error.textContent = data.message;
           error.hidden = false;
@@ -103,7 +103,7 @@ export async function initAppUpdater() {
     console.log('[APP-UPDATE] Listeners ready, triggering update check');
     window.xivtc.updater.check().then((result) => {
       console.log('[APP-UPDATE] Check result:', result);
-      if (result?.skipped) {
+      if (result && 'skipped' in result && result.skipped) {
         console.log('[APP-UPDATE] Update check skipped (dev mode)');
         initialCheckDone = true;
         resolve();
@@ -118,9 +118,9 @@ export async function initAppUpdater() {
 
 // ── Dialog helpers ──────────────────────────────────
 
-let pendingReleaseNotes = null;
+let pendingReleaseNotes: unknown = null;
 
-function showUpdateDialog(version, releaseNotes) {
+function showUpdateDialog(version: string, releaseNotes: unknown) {
   removeDialog();
   removeReminder();
   pendingReleaseNotes = releaseNotes || null;
@@ -173,7 +173,7 @@ function showUpdateDialog(version, releaseNotes) {
   });
 }
 
-function showRestartDialog(version) {
+function showRestartDialog(version: string) {
   removeDialog();
   removeReminder();
 
@@ -198,9 +198,9 @@ function showRestartDialog(version) {
   document.body.appendChild(overlay);
 
   document.getElementById('appUpdateInstallBtn').addEventListener('click', async () => {
-    const button = document.getElementById('appUpdateInstallBtn');
+    const button = (document.getElementById('appUpdateInstallBtn') as HTMLButtonElement);
     button.disabled = true;
-    overlay.querySelector('.app-update-install-error').hidden = true;
+    overlay.querySelector<HTMLElement>('.app-update-install-error').hidden = true;
     try {
       await window.xivtc.updater.install();
     } finally {
@@ -267,7 +267,7 @@ export function isAppUpdateDownloading() {
 
 // Rosetta 安裝提示，沿用更新視窗樣式。
 
-async function postRosettaAction(path) {
+async function postRosettaAction(path: string) {
   const response = await ipcFetch(path, {
     method: 'POST',
     headers: {
@@ -290,7 +290,7 @@ async function postRosettaAction(path) {
 export function showRosettaDialog() {
   if (window.xivtc?.getPlatform?.() !== 'darwin' || document.getElementById('rosettaOverlay')) return;
 
-  const previouslyFocused = document.activeElement;
+  const previouslyFocused = (document.activeElement as HTMLElement);
   const overlay = document.createElement('div');
   overlay.id = 'rosettaOverlay';
   overlay.className = 'app-update-overlay rosetta-overlay';
@@ -312,9 +312,9 @@ export function showRosettaDialog() {
   document.body.appendChild(overlay);
 
   const dialog = overlay.querySelector('.rosetta-dialog');
-  const installButton = overlay.querySelector('#rosettaInstallBtn');
-  const cancelButton = overlay.querySelector('#rosettaCancelBtn');
-  const error = overlay.querySelector('.rosetta-dialog-error');
+  const installButton = overlay.querySelector<HTMLButtonElement>('#rosettaInstallBtn');
+  const cancelButton = overlay.querySelector<HTMLButtonElement>('#rosettaCancelBtn');
+  const error = overlay.querySelector<HTMLElement>('.rosetta-dialog-error');
   let busy = false;
   let installed = false;
 
@@ -354,7 +354,7 @@ export function showRosettaDialog() {
       await postRosettaAction('/api/environment/restart');
     } catch (exception) {
       console.error('[Rosetta] Installation or restart failed:', exception);
-      const errorKey = exception.message?.startsWith('rosetta.')
+      const errorKey = exception instanceof Error && exception.message.startsWith('rosetta.')
         ? exception.message
         : (installed ? 'rosetta.restart_failed' : 'rosetta.install_failed');
       setError(i18n.t(errorKey));
@@ -364,23 +364,23 @@ export function showRosettaDialog() {
   cancelButton.addEventListener('click', close);
   overlay.querySelector('a').addEventListener('click', (event) => {
     event.preventDefault();
-    window.xivtc?.openExternal?.(event.currentTarget.href);
+    window.xivtc?.openExternal?.((event.currentTarget as HTMLAnchorElement).href);
   });
   dialog.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !busy) {
+    if ((event as KeyboardEvent).key === 'Escape' && !busy) {
       event.preventDefault();
       close();
       return;
     }
-    if (event.key !== 'Tab') return;
+    if ((event as KeyboardEvent).key !== 'Tab') return;
 
     const focusable = [...dialog.querySelectorAll('a[href], button:not([disabled])')];
-    const first = focusable[0];
-    const last = focusable.at(-1);
-    if (event.shiftKey && document.activeElement === first) {
+    const first = (focusable[0] as HTMLElement);
+    const last = (focusable.at(-1) as HTMLElement);
+    if ((event as KeyboardEvent).shiftKey && document.activeElement === first) {
       event.preventDefault();
       last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
+    } else if (!(event as KeyboardEvent).shiftKey && document.activeElement === last) {
       event.preventDefault();
       first.focus();
     }

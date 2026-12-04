@@ -1,5 +1,5 @@
-import { ipcFetch } from '../../utils/ipc.js';
-import i18n from '../../i18n/index.js';
+import { ipcFetch } from '../../utils/ipc.ts';
+import i18n from '../../i18n/index.ts';
 
 const LOCAL_IMAGE_HOSTS = new Set(['file.ffxiv.com.tw']);
 const CATEGORIES = ['最新', '活動', '更新', '維護', '其他'];
@@ -108,7 +108,7 @@ function renderNews(container, news) {
         dot.setAttribute('aria-pressed', String(dotIndex === index));
       });
       if (outgoing.hasAttribute('src') && typeof incoming.animate === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        const options = { duration: 400, easing: 'ease-in-out', fill: 'forwards' };
+        const options: KeyframeAnimationOptions = { duration: 400, easing: 'ease-in-out', fill: 'forwards' };
         const animations = [
           outgoing.animate([{ opacity: 1, transform: 'translateX(0)' }, { opacity: 0, transform: `translateX(${-24 * direction}px)` }], options),
           incoming.animate([{ opacity: 0, transform: `translateX(${24 * direction}px)` }, { opacity: 1, transform: 'translateX(0)' }], options)
@@ -214,7 +214,7 @@ async function loadLocalNews(container) {
   try {
     const response = await ipcFetch('/api/news');
     const payload = await response.json();
-    if (!response.ok || !payload.success || !payload.data) throw new Error('News request failed');
+    if (!response.ok || !payload || typeof payload !== 'object' || !('success' in payload) || !payload.success || !('data' in payload) || !payload.data) throw new Error('News request failed');
     renderNews(container, payload.data);
   } catch (error) {
     console.warn('[News] Failed to load local news:', error);

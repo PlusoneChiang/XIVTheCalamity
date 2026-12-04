@@ -1,16 +1,34 @@
 import { Buffer } from 'buffer';
-import { ipcFetch, openEventStream } from './ipc.js';
+import { ipcFetch, openEventStream } from './ipc.ts';
 
-export function apiFetch(path, options = {}) {
+type BridgeOptions = Parameters<typeof ipcFetch>[1];
+type UpdateInfo = { updateAvailable: boolean; version: string; releaseNotes?: unknown };
+type UpdateAvailable = Pick<UpdateInfo, 'version' | 'releaseNotes'>;
+type UpdateProgress = { percent: number; bytesPerSecond: number };
+type UpdateError = { message: string; operation?: string };
+
+declare global {
+  interface Window {
+    Buffer: typeof Buffer;
+    xivtc: ReturnType<typeof installBridge>;
+    __photinoEventSource?: ReturnType<typeof openEventStream>;
+    __photinoEventListeners?: Record<string, Array<(data: any) => void>>;
+    _lastSubscriptionType?: number;
+    _lastRemainSeconds?: number;
+    _appVersionText?: string;
+  }
+}
+
+export function apiFetch(path: string, options: BridgeOptions = {}) {
   return ipcFetch(path, options);
 }
 
 window.Buffer = Buffer;
 console.log('[Polyfill] Global Buffer initialized');
 
-if (!window.xivtc) {
-  async function apiCall(path, method = 'POST', body = null) {
-    const options = {
+function installBridge() {
+  async function apiCall(path: string, method = 'POST', body: unknown = null) {
+    const options: BridgeOptions = {
       method: method,
       headers: {
         'Content-Type': 'application/json'
@@ -22,7 +40,7 @@ if (!window.xivtc) {
     try {
       const res = await apiFetch(path, options);
       if (!res.ok) {
-        let errData;
+        let errData: any;
         try { errData = await res.json(); } catch(e) {}
         return {
           success: false,
@@ -32,7 +50,8 @@ if (!window.xivtc) {
           data: errData
         };
       }
-      const data = await res.json();
+      // shortcut: 既有端點共用動態 JSON，待端點逐一建立資料契約後移除此相容型別。
+      const data: any = await res.json();
       return {
         success: true,
         ok: true,
@@ -46,22 +65,22 @@ if (!window.xivtc) {
         ok: false,
         status: 500,
         statusText: 'IPC Error',
-        error: e.message
+        error: e instanceof Error ? e.message : String(e)
       };
     }
   }
 
-  let currentUpdateInfo = null;
-  let checkingListeners = [];
-  let availableListeners = [];
-  let notAvailableListeners = [];
-  let progressListeners = [];
-  let downloadedListeners = [];
-  let errorListeners = [];
+  let currentUpdateInfo: UpdateInfo | null = null;
+  let checkingListeners: Array<() => void> = [];
+  let availableListeners: Array<(data: UpdateAvailable) => void> = [];
+  let notAvailableListeners: Array<() => void> = [];
+  let progressListeners: Array<(data: UpdateProgress) => void> = [];
+  let downloadedListeners: Array<(data: Pick<UpdateInfo, 'version'>) => void> = [];
+  let errorListeners: Array<(data: UpdateError) => void> = [];
 
-  window.xivtc = {
+  const bridge = {
     backend: {
-      call: async (endpoint, options = {}) => {
+      call: async (endpoint: string, options: BridgeOptions = {}) => {
         const method = options.method || 'GET';
         let body = options.body;
         if (body && typeof body === 'string') {
@@ -71,27 +90,27 @@ if (!window.xivtc) {
       }
     },
     storage: {
-      save: async (type, data) => {
+      save: async (type: string, data: unknown) => {
         const res = await apiCall('/api/storage/save', 'POST', { type, data });
         return res.data || { success: false, error: res.error || 'Failed' };
       },
-      load: async (type) => {
+      load: async (type: string) => {
         const res = await apiCall('/api/storage/load', 'POST', { type });
         return res.data || { success: false, data: null, error: res.error || 'Failed' };
       },
-      delete: async (type) => {
+      delete: async (type: string) => {
         const res = await apiCall('/api/storage/delete', 'POST', { type });
         return res.data || { success: false, error: res.error || 'Failed' };
       }
     },
-    selectDirectory: async (options) => {
+    selectDirectory: async (options?: { title?: string; defaultPath?: string; buttonLabel?: string }) => {
       const res = await apiCall('/api/app/select-directory', 'POST', options);
       if (res.success && res.data) {
         return res.data;
       }
       return { success: false, canceled: true };
     },
-    openExternal: async (url) => {
+    openExternal: async (url: string) => {
       const res = await apiCall('/api/shell/open-external', 'POST', { url });
       if (res.status === 400 && res.data?.message) window.alert(res.data.message);
       if (res.success && res.data) return res.data;
@@ -126,12 +145,12 @@ if (!window.xivtc) {
       if (res.success && res.data) return res.data;
       return { success: false, message: res.error || res.statusText || 'Failed to close window' };
     },
-    createDirectory: async (path) => {
+    createDirectory: async (path: string) => {
       const res = await apiCall('/api/app/create-directory', 'POST', { url: path });
       if (res.success && res.data) return res.data;
       return { success: false, message: res.error || res.statusText || 'Failed to create directory' };
     },
-    validateGameDirectory: async (path) => {
+    validateGameDirectory: async (path: string) => {
       const res = await apiCall('/api/app/validate-game-directory', 'POST', { url: path });
       if (res.success && res.data) return res.data;
       return { valid: false, reason: res.error || res.statusText || 'Failed to validate game directory' };
@@ -141,7 +160,7 @@ if (!window.xivtc) {
       return res.data || { response: 0 };
     },
     events: {
-      send: async (eventName, data) => {
+      send: async (eventName: string, data: unknown) => {
         return await apiCall('/api/events/broadcast', 'POST', { eventName, data });
       },
       on: (eventName, callback) => {
@@ -165,7 +184,7 @@ if (!window.xivtc) {
         }
         window.__photinoEventListeners[eventName].push(callback);
       },
-      off: (eventName) => {
+      off: (eventName: string) => {
         if (window.__photinoEventListeners) {
           delete window.__photinoEventListeners[eventName];
         }
@@ -213,12 +232,12 @@ if (!window.xivtc) {
           }));
         }
       },
-      onChecking: (cb) => { checkingListeners.push(cb); return () => { checkingListeners = checkingListeners.filter(x => x !== cb); }; },
-      onAvailable: (cb) => { availableListeners.push(cb); return () => { availableListeners = availableListeners.filter(x => x !== cb); }; },
-      onNotAvailable: (cb) => { notAvailableListeners.push(cb); return () => { notAvailableListeners = notAvailableListeners.filter(x => x !== cb); }; },
-      onProgress: (cb) => { progressListeners.push(cb); return () => { progressListeners = progressListeners.filter(x => x !== cb); }; },
-      onDownloaded: (cb) => { downloadedListeners.push(cb); return () => { downloadedListeners = downloadedListeners.filter(x => x !== cb); }; },
-      onError: (cb) => { errorListeners.push(cb); return () => { errorListeners = errorListeners.filter(x => x !== cb); }; }
+      onChecking: (cb: () => void) => { checkingListeners.push(cb); return () => { checkingListeners = checkingListeners.filter(x => x !== cb); }; },
+      onAvailable: (cb: (data: UpdateAvailable) => void) => { availableListeners.push(cb); return () => { availableListeners = availableListeners.filter(x => x !== cb); }; },
+      onNotAvailable: (cb: () => void) => { notAvailableListeners.push(cb); return () => { notAvailableListeners = notAvailableListeners.filter(x => x !== cb); }; },
+      onProgress: (cb: (data: UpdateProgress) => void) => { progressListeners.push(cb); return () => { progressListeners = progressListeners.filter(x => x !== cb); }; },
+      onDownloaded: (cb: (data: Pick<UpdateInfo, 'version'>) => void) => { downloadedListeners.push(cb); return () => { downloadedListeners = downloadedListeners.filter(x => x !== cb); }; },
+      onError: (cb: (data: UpdateError) => void) => { errorListeners.push(cb); return () => { errorListeners = errorListeners.filter(x => x !== cb); }; }
     },
     isDevMode: () => isDevMode
   };
@@ -269,19 +288,19 @@ if (!window.xivtc) {
   apiFetch('/api/config')
     .then(res => res.json())
     .then(json => {
-      if (json && json.success && json.data) {
+      if (json && typeof json === 'object' && 'success' in json && json.success && 'data' in json && json.data) {
         updateLocalDevMode(json.data);
       }
     })
     .catch(err => console.error('[Polyfill] Failed to fetch initial config:', err));
 
   // Listen to live config updates from backend
-  window.xivtc.events.on('config-updated', (config) => {
+  bridge.events.on('config-updated', (config) => {
     updateLocalDevMode(config);
   });
 
   // Listen to live app update download progress
-  window.xivtc.events.on('app-update:download-progress', (data) => {
+  bridge.events.on('app-update:download-progress', (data) => {
     if (data) {
       progressListeners.forEach(cb => cb({
         percent: data.percent,
@@ -320,4 +339,7 @@ if (!window.xivtc) {
   }, true);
 
   console.log('[Polyfill] window.xivtc polyfill successfully initialized');
+  return bridge;
 }
+
+if (!window.xivtc) window.xivtc = installBridge();

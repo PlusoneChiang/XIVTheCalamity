@@ -5,7 +5,7 @@ const VALID_THEMES = ['dark', 'light', 'valentine'];
  * Falls back to 'dark' if the theme name is unknown.
  * @param {string} theme - 'dark' | 'light' | 'valentine'
  */
-export function applyTheme(theme) {
+export function applyTheme(theme: string) {
   const t = VALID_THEMES.includes(theme) ? theme : 'dark';
   document.documentElement.setAttribute('data-theme', t);
 }

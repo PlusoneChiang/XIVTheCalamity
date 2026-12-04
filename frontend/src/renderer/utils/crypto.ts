@@ -9,7 +9,7 @@
  * @param {Uint8Array} salt - Salt for key derivation
  * @returns {Promise<CryptoKey>}
  */
-async function deriveKey(password, salt) {
+async function deriveKey(password: string, salt: Uint8Array<ArrayBuffer>) {
   if (typeof password !== 'string' || password.length === 0) {
     throw new Error('缺少有效的加密金鑰。');
   }
@@ -50,7 +50,7 @@ async function deriveKey(password, salt) {
  * @param {string} password - Master password
  * @returns {Promise<string>} Base64 encoded encrypted data
  */
-export async function encryptText(text, password) {
+export async function encryptText(text: string, password: string) {
   try {
     const encoder = new TextEncoder();
     const data = encoder.encode(text);
@@ -89,7 +89,7 @@ export async function encryptText(text, password) {
  * @param {string} password - Master password
  * @returns {Promise<string>} Decrypted plain text
  */
-export async function decryptText(encryptedBase64, password) {
+export async function decryptText(encryptedBase64: string, password: string) {
   try {
     // Decode base64
     const combined = Uint8Array.from(atob(encryptedBase64), c => c.charCodeAt(0));

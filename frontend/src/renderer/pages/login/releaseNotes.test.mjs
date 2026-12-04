@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { parseReleaseNotes } from './releaseNotes.js';
+import { parseReleaseNotes } from './releaseNotes.ts';
 
 const notes = `#### 🇹🇼 zh-TW
 ### 🐛 錯誤修正

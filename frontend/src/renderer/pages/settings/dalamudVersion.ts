@@ -1,11 +1,11 @@
 const legacyVersionPattern = /^v?(?<upstream>\d+\.\d+\.\d+\.\d+)-tc\.(?<tc>[1-9]\d*)(?:-rc\.(?<preRelease>[1-9]\d*))?$/;
 
-function positiveInteger(value) {
-  return Number.isInteger(value) && value > 0 ? value : null;
+function positiveInteger(value: unknown) {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null;
 }
 
 /** 將本機已安裝版本狀態轉為可顯示欄位。 */
-export function getDalamudVersionDisplay(status) {
+export function getDalamudVersionDisplay(status: { localVersion?: unknown; localVersionInfo?: { upstreamVersion?: unknown; tcRevision?: unknown; preReleaseRevision?: unknown } } | null | undefined) {
   if (!status || typeof status !== 'object' || Array.isArray(status)) return { error: true };
 
   const full = typeof status?.localVersion === 'string' ? status.localVersion.trim() : '';

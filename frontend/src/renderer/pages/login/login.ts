@@ -4,18 +4,19 @@
  */
 
 // Import utilities
-import '../../utils/polyfill.js';
-import { openEventStream } from '../../utils/ipc.js';
-import { toHex } from '../../utils/encoding.js';
-import { initAccountManagement, handleAutoFillOTPChange, getOTPSecretInput, cleanupAccountManagement, clearAutoFilledState, isAllAutoFilled, refreshAccountState } from './accountManagement.js';
-import { savePassword, saveOTPSecret, saveAutoFillOTP, hasOTPSecret } from '../../utils/credentialsStore.js';
-import i18n from '../../i18n/index.js';
-import { startBackgroundUpdate, setAppVersionText, isUpdating, handleConfigChanged } from './updateManager.js';
-import { startDalamudUpdate, cancelDalamudUpdate, handleDalamudConfigChanged, isDalamudUpdating } from './dalamudManager.js';
-import { initAppUpdater, showRosettaDialog } from './appUpdater.js';
-import { handleApiResponse, getErrorMessage as getApiErrorMessage } from '../../utils/apiError.js';
-import { applyTheme } from '../../utils/theme.js';
-import { initNews } from './news.js';
+import './resizeWindow.ts';
+import '../../utils/polyfill.ts';
+import { openEventStream } from '../../utils/ipc.ts';
+import { toHex } from '../../utils/encoding.ts';
+import { initAccountManagement, handleAutoFillOTPChange, getOTPSecretInput, cleanupAccountManagement, clearAutoFilledState, isAllAutoFilled, refreshAccountState } from './accountManagement.ts';
+import { savePassword, saveOTPSecret, saveAutoFillOTP, hasOTPSecret } from '../../utils/credentialsStore.ts';
+import i18n from '../../i18n/index.ts';
+import { startBackgroundUpdate, setAppVersionText, isUpdating, handleConfigChanged } from './updateManager.ts';
+import { startDalamudUpdate, cancelDalamudUpdate, handleDalamudConfigChanged, isDalamudUpdating } from './dalamudManager.ts';
+import { initAppUpdater, showRosettaDialog } from './appUpdater.ts';
+import { handleApiResponse, getErrorMessage as getApiErrorMessage } from '../../utils/apiError.ts';
+import { applyTheme } from '../../utils/theme.ts';
+import { initNews } from './news.ts';
 
 // Constants
 const SITE_KEY = "6Ld6VmorAAAAANQdQeqkaOeScR42qHC7Hyalq00r";
@@ -28,7 +29,7 @@ let appVersionText = 'XIV The Calamity';  // Will be updated by loadVersion()
  * 更新按鈕的 i18n 文字，保持內部 <span data-i18n> 結構完整，
  * 使 i18n.updateElements() 在語系切換時能自動更新。
  */
-function setButtonI18n(button, i18nKey) {
+function setButtonI18n(button: HTMLElement | null, i18nKey: string) {
   if (!button) return;
   let span = button.querySelector('span[data-i18n]');
   if (!span) {
@@ -69,7 +70,7 @@ async function init() {
     const titleBar = document.querySelector('.title-bar');
     if (titleBar) {
       titleBar.addEventListener('mousedown', (e) => {
-        if (e.button === 0) { // 只允許滑鼠左鍵
+        if ((e as MouseEvent).button === 0) { // 只允許滑鼠左鍵
           window.xivtc.backend.call('/api/window/start-drag', { method: 'POST' });
         }
       });
@@ -234,7 +235,7 @@ async function init() {
 function bindKeyboardNavigation() {
   const emailInput = document.getElementById('email');
   const passwordInput = document.getElementById('password');
-  const otpInput = document.getElementById('otp');
+  const otpInput = (document.getElementById('otp') as HTMLInputElement);
   
   // Clear auto-filled state when user manually types
   emailInput.addEventListener('input', () => {
@@ -274,7 +275,7 @@ function bindKeyboardNavigation() {
 /**
  * Handle login button click
  */
-async function handleLogin(event) {
+async function handleLogin(event?: Event) {
   console.log('[Login] Login button clicked');
   
   // Note: 登入不再中斷更新，更新會在背景持續進行
@@ -285,11 +286,11 @@ async function handleLogin(event) {
   }
   
   // Get form values
-  const email = document.getElementById('email').value.trim();
-  const password = document.getElementById('password').value;
-  const otp = document.getElementById('otp').value.trim();
-  const autoFillOTP = document.getElementById('autoFillOTP').checked;
-  const rememberPassword = document.getElementById('rememberPassword').checked;
+  const email = (document.getElementById('email') as HTMLInputElement).value.trim();
+  const password = (document.getElementById('password') as HTMLInputElement).value;
+  const otp = (document.getElementById('otp') as HTMLInputElement).value.trim();
+  const autoFillOTP = (document.getElementById('autoFillOTP') as HTMLInputElement).checked;
+  const rememberPassword = (document.getElementById('rememberPassword') as HTMLInputElement).checked;
   
   // Get OTP secret if provided
   const otpSecret = getOTPSecretInput();
@@ -360,7 +361,7 @@ async function handleLogin(event) {
     } else {
       console.log('[Login] Not saving password (remember unchecked)');
       // Clear password field after successful login
-      document.getElementById('password').value = '';
+      (document.getElementById('password') as HTMLInputElement).value = '';
     }
     
     // Save OTP secret if provided
@@ -401,7 +402,7 @@ async function getRecaptchaToken() {
   // Wait 800ms to let reCAPTCHA collect behavior data
   await new Promise(resolve => setTimeout(resolve, 800));
   
-  return new Promise((resolve, reject) => {
+  return new Promise<string>((resolve, reject) => {
     if (typeof grecaptcha === 'undefined' || !grecaptcha.enterprise) {
       reject(new Error('reCAPTCHA not loaded'));
       return;
@@ -425,9 +426,9 @@ async function getRecaptchaToken() {
  * Validate login form
  */
 function validateLoginForm() {
-  const email = document.getElementById('email').value.trim();
-  const password = document.getElementById('password').value;
-  const otp = document.getElementById('otp').value.trim();
+  const email = (document.getElementById('email') as HTMLInputElement).value.trim();
+  const password = (document.getElementById('password') as HTMLInputElement).value;
+  const otp = (document.getElementById('otp') as HTMLInputElement).value.trim();
   
   // Email format validation
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -468,7 +469,7 @@ function handleRelogin() {
   setLoginState('idle');
   
   // Clear OTP field
-  document.getElementById('otp').value = '';
+  (document.getElementById('otp') as HTMLInputElement).value = '';
 }
 
 /**
@@ -484,7 +485,7 @@ function handleOpenSettings() {
  */
 function openSettingsModal() {
   const modal = document.getElementById('settingsModal');
-  const iframe = document.getElementById('settingsFrame');
+  const iframe = document.querySelector<HTMLIFrameElement & { _settingsLoadHandler?: () => void }>('#settingsFrame');
   if (!modal || !iframe) return;
 
   const platform = window.xivtc.getPlatform();
@@ -525,7 +526,7 @@ function openSettingsModal() {
 function closeSettingsModal() {
   console.trace('[Login] closeSettingsModal called!');
   const modal = document.getElementById('settingsModal');
-  const iframe = document.getElementById('settingsFrame');
+  const iframe = document.querySelector<HTMLIFrameElement & { _settingsLoadHandler?: () => void }>('#settingsFrame');
   if (!modal || !iframe) return;
 
   modal.style.display = 'none';
@@ -551,7 +552,7 @@ async function handleLaunchGame() {
   
   console.log('[Login] Launching game with session:', sessionId);
   
-  const launchButton = document.getElementById('launchButton');
+  const launchButton = (document.getElementById('launchButton') as HTMLButtonElement);
   launchButton.disabled = true;
   setButtonI18n(launchButton, 'login.launching');
   
@@ -595,7 +596,7 @@ async function handleLaunchGame() {
  * Wait for game to exit and handle exit code
  */
 async function waitForGameExit() {
-  const launchButton = document.getElementById('launchButton');
+  const launchButton = (document.getElementById('launchButton') as HTMLButtonElement);
   
   try {
     console.log('[Login] Waiting for game exit...');
@@ -656,7 +657,7 @@ function setLoginState(state, sessionId = null, subscriptionType = null, remain 
   const loginForm = document.getElementById('loginForm');
   const loadingView = document.getElementById('loadingView');
   const successView = document.getElementById('successView');
-  const loginButton = document.getElementById('loginButton');
+  const loginButton = (document.getElementById('loginButton') as HTMLButtonElement);
   
   switch (state) {
     case 'idle':
@@ -682,7 +683,7 @@ function setLoginState(state, sessionId = null, subscriptionType = null, remain 
       successView.style.display = 'block';
       
       // Handle launch button state
-      const launchButton = document.getElementById('launchButton');
+      const launchButton = (document.getElementById('launchButton') as HTMLButtonElement);
       if (launchButton) {
         // 初始禁用，等待方案B更新檢查完成
         launchButton.disabled = true;
@@ -706,7 +707,7 @@ function setLoginState(state, sessionId = null, subscriptionType = null, remain 
         const safetyCheckInterval = setInterval(() => {
           if (isEnvironmentInitialized && !isUpdating() && !isDalamudUpdating()) {
             clearInterval(safetyCheckInterval);
-            const btn = document.getElementById('launchButton');
+            const btn = (document.getElementById('launchButton') as HTMLButtonElement);
             if (btn && btn.disabled) {
               console.log('[Login] Safety check: all ready, enabling launch button');
               btn.disabled = false;
@@ -728,7 +729,7 @@ function setLoginState(state, sessionId = null, subscriptionType = null, remain 
 /**
  * Update subscription information display with live countdowns
  */
-function updateSubscriptionInfo(subscriptionType, remainSeconds) {
+function updateSubscriptionInfo(subscriptionType: number, remainSeconds: number) {
   // 保存狀態供語言切換時重新渲染
   window._lastSubscriptionType = subscriptionType;
   window._lastRemainSeconds = remainSeconds;
@@ -907,7 +908,7 @@ let isEnvironmentInitialized = false;
 let isInitializing = false;
 
 function startEnvironmentInitialization() {
-  return new Promise((resolve) => {
+  return new Promise<void>((resolve) => {
     console.log('[ENV-INIT] ========== startEnvironmentInitialization() called ==========');
     console.log('[ENV-INIT] isInitializing:', isInitializing);
     console.log('[ENV-INIT] isEnvironmentInitialized:', isEnvironmentInitialized);
@@ -921,7 +922,7 @@ function startEnvironmentInitialization() {
       console.log('[ENV-INIT] Windows platform detected, skipping Wine initialization');
       isEnvironmentInitialized = true;
       const launchButton = document.getElementById('launchButton');
-      const settingsBtn = document.getElementById('settingsBtn');
+      const settingsBtn = (document.getElementById('settingsBtn') as HTMLButtonElement);
       if (settingsBtn) {
         settingsBtn.disabled = false;
       }
@@ -944,8 +945,8 @@ function startEnvironmentInitialization() {
   const titleBarText = document.getElementById('titleBarText');
   const progressBarBg = document.getElementById('progressBarBg');
   const progressFill = document.getElementById('progressFill');
-  const launchButton = document.getElementById('launchButton');
-  const settingsBtn = document.getElementById('settingsBtn');
+  const launchButton = (document.getElementById('launchButton') as HTMLButtonElement);
+  const settingsBtn = (document.getElementById('settingsBtn') as HTMLButtonElement);
   
   console.log('[ENV-INIT] UI elements:', {
     titleBarCard: !!titleBarCard,
@@ -1255,7 +1256,7 @@ async function checkGameDirectorySetup() {
  * Returns a Promise that resolves when the user completes setup
  */
 function showGameSetupDialog() {
-  return new Promise((resolve) => {
+  return new Promise<void>((resolve) => {
     const dialog = document.getElementById('gameSetupDialog');
     const existingBtn = document.getElementById('existingGameButton');
     const installBtn = document.getElementById('installGameButton');

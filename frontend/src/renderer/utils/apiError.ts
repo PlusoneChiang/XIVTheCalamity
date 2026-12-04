@@ -1,8 +1,22 @@
 /**
  * API Error class for handling standardized error responses
  */
+type ApiBody = {
+    success?: boolean;
+    data?: unknown;
+    message?: string;
+    error?: string | { code?: string; message?: string; details?: unknown };
+};
+
+type ApiResponse = { ok: boolean; status: number } & (
+    { data?: ApiBody | null; error?: string; statusText?: string } | { statusText: string; json(): Promise<ApiBody> }
+);
+
 class ApiError extends Error {
-    constructor(code, message, details = null) {
+    readonly code: string;
+    readonly details: unknown;
+
+    constructor(code: string, message?: string, details: unknown = null) {
         super(message);
         this.name = 'ApiError';
         this.code = code;
@@ -13,17 +27,17 @@ class ApiError extends Error {
 /**
  * Handle API response with standardized error handling
  * @param {Object} response - xivtc response object {ok, status, data} or Fetch API response
- * @returns {Promise<any>} - Response data
+ * @returns {Promise<unknown>} - Response data
  * @throws {ApiError} - Standardized API error
  */
-async function handleApiResponse(response) {
+async function handleApiResponse(response: ApiResponse): Promise<unknown> {
     // Handle xivtc response format {ok, status, data}
-    if (response.hasOwnProperty('data')) {
+    if (!('json' in response)) {
         if (!response.ok) {
             const errorData = response.data;
             
             // Check for standardized error format
-            if (errorData && errorData.error && errorData.error.code) {
+            if (errorData?.error && typeof errorData.error === 'object' && errorData.error.code) {
                 throw new ApiError(
                     errorData.error.code,
                     errorData.error.message,
@@ -34,7 +48,7 @@ async function handleApiResponse(response) {
             // Fallback for non-standardized errors
             throw new ApiError(
                 'UNKNOWN_ERROR',
-                (errorData && (errorData.message || errorData.error)) || `HTTP ${response.status}`
+                (errorData && (errorData.message || (errorData.error && String(errorData.error)))) || response.error || `HTTP ${response.status}`
             );
         }
         
@@ -58,7 +72,7 @@ async function handleApiResponse(response) {
         }
         
         // Check for standardized error format
-        if (errorData.error && errorData.error.code) {
+        if (errorData?.error && typeof errorData.error === 'object' && errorData.error.code) {
             throw new ApiError(
                 errorData.error.code,
                 errorData.error.message,
@@ -69,14 +83,14 @@ async function handleApiResponse(response) {
         // Fallback for non-standardized errors
         throw new ApiError(
             'UNKNOWN_ERROR',
-            errorData.message || errorData.error || response.statusText
+            errorData?.message || (errorData?.error && String(errorData.error)) || response.statusText
         );
     }
     
     const data = await response.json();
     
     // Handle standardized success response { success: true, data: {...} }
-    if (data.success === true) {
+    if (data?.success === true) {
         return data.data;
     }
     
@@ -90,7 +104,7 @@ async function handleApiResponse(response) {
  * @param {object} i18n - i18n instance (optional)
  * @returns {string} - Error message
  */
-function getErrorMessage(error, i18n = null) {
+function getErrorMessage(error: unknown, i18n: { t(key: string): string } | null = null) {
     if (error instanceof ApiError) {
         // Try to get i18n message if available
         if (i18n) {
@@ -105,7 +119,8 @@ function getErrorMessage(error, i18n = null) {
         return error.message;
     }
     
-    return error.message || 'An unknown error occurred';
+    return (typeof error === 'object' && error !== null && 'message' in error
+        && typeof error.message === 'string' && error.message) || 'An unknown error occurred';
 }
 
 // Export as ES6 modules

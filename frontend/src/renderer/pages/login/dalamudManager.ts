@@ -1,16 +1,16 @@
-import { openEventStream } from '../../utils/ipc.js';
+import { openEventStream } from '../../utils/ipc.ts';
 /**
  * Dalamud Update Manager
  * Handles Dalamud download, update and status checking
  */
 
-import i18n from '../../i18n/index.js';
-import { showTitleBarProgress, hideTitleBarProgress } from './login.js';
-import { handleApiResponse, getErrorMessage } from '../../utils/apiError.js';
+import i18n from '../../i18n/index.ts';
+import { showTitleBarProgress, hideTitleBarProgress } from './login.ts';
+import { handleApiResponse, getErrorMessage } from '../../utils/apiError.ts';
 
 let isDalamudChecking = false;
 let dalamudCheckCancelled = false;
-let dalamudEventSource = null;
+let dalamudEventSource: ReturnType<typeof openEventStream> | null = null;
 
 /**
  * 檢查 Dalamud 是否啟用
@@ -202,7 +202,7 @@ function startDalamudUpdateWithIPC() {
 /**
  * 取得階段訊息
  */
-function getDalamudStageMessage(stage) {
+function getDalamudStageMessage(stage: string) {
   const stageMessages = {
     0: i18n.t('login.dalamud_checking'),       // CheckingVersion
     1: i18n.t('login.dalamud_downloading'),    // DownloadingDalamud

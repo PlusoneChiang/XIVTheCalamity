@@ -1,4 +1,4 @@
-function formatInline(text) {
+function formatInline(text: string) {
   return text
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
@@ -9,9 +9,10 @@ function formatInline(text) {
 }
 
 /** Extract the selected locale from a GitHub Release Markdown body. */
-export function parseReleaseNotes(releaseNotes, locale) {
+export function parseReleaseNotes(releaseNotes: unknown, locale: string) {
   if (Array.isArray(releaseNotes)) {
-    releaseNotes = releaseNotes[0]?.note || releaseNotes[0] || '';
+    const first: unknown = releaseNotes[0];
+    releaseNotes = (first && typeof first === 'object' && 'note' in first && first.note) || first || '';
   }
   if (typeof releaseNotes !== 'string') return '';
 

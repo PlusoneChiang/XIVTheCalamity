@@ -1,4 +1,4 @@
-import { openEventStream } from './ipc.js';
+import { openEventStream } from './ipc.ts';
 /**
  * 環境初始化工具
  */
@@ -9,7 +9,18 @@ import { openEventStream } from './ipc.js';
  * @param {Function} onComplete - 完成回調函數 () => void
  * @param {Function} onError - 錯誤回調函數 (error) => void
  */
-export function initializeEnvironment(onProgress, onComplete, onError) {
+type EnvironmentProgress = {
+  stage: string;
+  message: string;
+  isComplete: boolean;
+  hasError: boolean;
+};
+
+export function initializeEnvironment(
+  onProgress?: (progress: EnvironmentProgress) => void,
+  onComplete?: () => void,
+  onError?: (error: string) => void
+) {
   const eventSource = openEventStream('/api/environment/initialize');
   
   eventSource.addEventListener('progress', (event) => {
