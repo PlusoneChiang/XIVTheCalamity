@@ -8,8 +8,8 @@ type ApiBody = {
     error?: string | { code?: string; message?: string; details?: unknown };
 };
 
-type ApiResponse = { ok: boolean; status: number } & (
-    { data?: ApiBody | null; error?: string; statusText?: string } | { statusText: string; json(): Promise<ApiBody> }
+type ApiResponse = { ok: boolean; status: number | null } & (
+    { data?: ApiBody | null; error?: string; statusText?: string | null } | { statusText: string; json(): Promise<ApiBody> }
 );
 
 class ApiError extends Error {
@@ -27,10 +27,11 @@ class ApiError extends Error {
 /**
  * Handle API response with standardized error handling
  * @param {Object} response - xivtc response object {ok, status, data} or Fetch API response
- * @returns {Promise<unknown>} - Response data
+ * @returns {Promise<T>} - Response data
  * @throws {ApiError} - Standardized API error
  */
-async function handleApiResponse(response: ApiResponse): Promise<unknown> {
+// shortcut: 呼叫端依既有 C# 契約指定回應型別，待端點有共用驗證器後改為驗證實際資料。
+async function handleApiResponse<T = unknown>(response: ApiResponse): Promise<T> {
     // Handle xivtc response format {ok, status, data}
     if (!('json' in response)) {
         if (!response.ok) {
@@ -54,11 +55,11 @@ async function handleApiResponse(response: ApiResponse): Promise<unknown> {
         
         // Handle standardized success response { success: true, data: {...} }
         if (response.data && response.data.success === true) {
-            return response.data.data;
+            return response.data.data as T;
         }
         
         // Fallback for non-standardized response
-        return response.data;
+        return response.data as T;
     }
     
     // Handle standard Fetch API response
@@ -91,11 +92,11 @@ async function handleApiResponse(response: ApiResponse): Promise<unknown> {
     
     // Handle standardized success response { success: true, data: {...} }
     if (data?.success === true) {
-        return data.data;
+        return data.data as T;
     }
     
     // Fallback for non-standardized response
-    return data;
+    return data as T;
 }
 
 /**

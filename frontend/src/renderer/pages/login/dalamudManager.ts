@@ -1,3 +1,4 @@
+import type { AppConfig, ConfigChanged } from '../../utils/contracts.ts';
 import { openEventStream } from '../../utils/ipc.ts';
 /**
  * Dalamud Update Manager
@@ -22,7 +23,7 @@ async function isDalamudEnabled() {
     });
     let config;
     try {
-      config = await handleApiResponse(configResponse);
+      config = await handleApiResponse<AppConfig>(configResponse);
     } catch (error) {
       console.log('[DALAMUD] Failed to load config:', getErrorMessage(error, i18n), '- assuming disabled');
       return false;
@@ -44,7 +45,7 @@ export async function getDalamudStatus() {
     });
     let data;
     try {
-      data = await handleApiResponse(response);
+      data = await handleApiResponse<{ state: number }>(response);
     } catch (error) {
       console.error('[DALAMUD] Failed to get status:', getErrorMessage(error, i18n));
       return null;
@@ -203,7 +204,7 @@ function startDalamudUpdateWithIPC() {
  * 取得階段訊息
  */
 function getDalamudStageMessage(stage: string) {
-  const stageMessages = {
+  const stageMessages: Record<string, string> = {
     0: i18n.t('login.dalamud_checking'),       // CheckingVersion
     1: i18n.t('login.dalamud_downloading'),    // DownloadingDalamud
     2: i18n.t('login.dalamud_extracting'),     // ExtractingDalamud
@@ -255,7 +256,7 @@ export function isDalamudUpdating() {
 /**
  * 處理設定變更
  */
-export async function handleDalamudConfigChanged(data) {
+export async function handleDalamudConfigChanged(data: ConfigChanged) {
   console.log('[DALAMUD] Config changed:', data);
   
   // 如果 Dalamud 啟用狀態變更

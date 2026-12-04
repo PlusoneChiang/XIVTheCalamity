@@ -1,3 +1,4 @@
+import type { AppConfig, ConfigChanged } from '../../utils/contracts.ts';
 import { openEventStream } from '../../utils/ipc.ts';
 /**
  * Game Update Manager
@@ -12,7 +13,7 @@ import { handleApiResponse, getErrorMessage } from '../../utils/apiError.ts';
 let isUpdateChecking = false;
 let updateCheckCancelled = false;
 let progressEventSource: ReturnType<typeof openEventStream> | null = null;
-let updateResolve = null;
+let updateResolve: (() => void) | null = null;
 
 /**
  * 完成更新，resolve Promise
@@ -30,7 +31,7 @@ function completeUpdate() {
  * 處理設定變更事件
  * 只有遊戲路徑變更時需要中斷並重新檢查更新
  */
-export async function handleConfigChanged(data) {
+export async function handleConfigChanged(data: ConfigChanged) {
   console.log('[UPDATE] Config changed:', data);
   
   // 只有遊戲路徑變更才需要重新檢查
@@ -67,7 +68,7 @@ export async function startUpdate() {
     
     let configData;
     try {
-      configData = await handleApiResponse(configResponse);
+      configData = await handleApiResponse<AppConfig>(configResponse);
     } catch (error) {
       console.error('[UPDATE] Failed to load config:', getErrorMessage(error, i18n));
       isUpdateChecking = false;
@@ -103,7 +104,7 @@ export async function startUpdate() {
     
     // 使用新的 IPC endpoint 進行更新（單一連接）
     // Return a Promise that resolves when the IPC stream completes
-    return new Promise((resolve) => {
+    return new Promise<void>((resolve) => {
       updateResolve = resolve;
       startUpdateWithIPC(gamePath);
     });
@@ -216,7 +217,21 @@ function startUpdateWithIPC(gamePath: string) {
 /**
  * 處理進度事件
  */
-function handleProgressEvent(progress) {
+type PatchProgress = {
+  installingFileName?: string | null;
+  installedPatches?: number;
+  totalPatches?: number;
+  downloadingCount?: number;
+  installingCount?: number;
+  downloadSpeedBytesPerSec?: number;
+  totalBytesDownloaded?: number;
+  totalBytes?: number;
+  phase?: string;
+  percentage?: number;
+  estimatedTimeRemaining?: string | null;
+};
+
+function handleProgressEvent(progress: PatchProgress) {
   console.log('[UPDATE] Progress event received:', JSON.stringify(progress, null, 2));
   
   // 安全取得數值
@@ -231,14 +246,15 @@ function handleProgressEvent(progress) {
   
   // 計算百分比
   let percentage = 0;
-  if (progress.percentage > 0) {
-    percentage = progress.percentage;
+  const reportedPercentage = progress.percentage ?? 0;
+  if (reportedPercentage > 0) {
+    percentage = reportedPercentage;
   } else if (totalBytes > 0) {
     percentage = (totalBytesDownloaded * 100 / totalBytes);
   }
   
   // 格式化大小 (自動選擇 MB 或 GB)
-  const formatSize = (bytes) => {
+  const formatSize = (bytes: number) => {
     if (bytes >= 1024 * 1024 * 1024) {
       return (bytes / 1024 / 1024 / 1024).toFixed(1) + ' GB';
     }

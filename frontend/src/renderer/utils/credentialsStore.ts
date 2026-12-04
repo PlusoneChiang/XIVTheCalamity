@@ -91,7 +91,7 @@ async function migrateCredentials() {
     
     const legacyPasswords = passwordsResult.data || {};
     
-    let legacyOtpSecrets = {};
+    let legacyOtpSecrets: Record<string, { otpSecret?: string; autoFillOTP?: boolean; savedAt?: number; lastUsedAt?: number }> = {};
     const otpResult = await window.xivtc.storage.load(otpSecretsType);
     if (otpResult.success && otpResult.data) {
       legacyOtpSecrets = otpResult.data;
@@ -618,7 +618,7 @@ export async function unbindProfile(profileName: string) {
  * @param {string} activeProfile
  * @returns {Promise<string|null>}
  */
-export async function initializeAccountProfileBindings(activeProfile: string) {
+export async function initializeAccountProfileBindings(activeProfile: string): Promise<string | null> {
   try {
     const store = await loadStore();
     const lastUsedEmail = await getLastUsedAccount();

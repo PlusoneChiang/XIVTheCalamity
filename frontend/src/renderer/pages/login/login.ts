@@ -4,6 +4,8 @@
  */
 
 // Import utilities
+import { requireElement } from '../../utils/dom.ts';
+import type { AppConfig, ConfigChanged, GlobalConfig, LoginData } from '../../utils/contracts.ts';
 import './resizeWindow.ts';
 import '../../utils/polyfill.ts';
 import { openEventStream } from '../../utils/ipc.ts';
@@ -42,10 +44,10 @@ function setButtonI18n(button: HTMLElement | null, i18nKey: string) {
 }
 
 // Session & remain countdown timers
-let sessionTimerId = null;
-let remainTimerId = null;
-let remainExpireTime = null;
-let sessionObtainedAt = null;
+let sessionTimerId: number | null = null;
+let remainTimerId: number | null = null;
+let remainExpireTime: number | null = null;
+let sessionObtainedAt: number | null = null;
 
 /**
  * Initialize the login page
@@ -111,19 +113,19 @@ async function init() {
   console.log('[Login] Cleared previous session, ready for login');
   
   // Bind event listeners
-  document.getElementById('loginButton').addEventListener('click', handleLogin);
-  document.getElementById('reloginButton').addEventListener('click', handleRelogin);
-  document.getElementById('launchButton').addEventListener('click', handleLaunchGame);
+  requireElement('#loginButton').addEventListener('click', handleLogin);
+  requireElement('#reloginButton').addEventListener('click', handleRelogin);
+  requireElement('#launchButton').addEventListener('click', handleLaunchGame);
   
   // Bind keyboard navigation and auto-fill state tracking
   bindKeyboardNavigation();
   
   // Settings button
-  const settingsBtn = document.getElementById('settingsBtn');
+  const settingsBtn = requireElement('#settingsBtn');
   settingsBtn.addEventListener('click', handleOpenSettings);
   
   // Close button (Linux only)
-  const closeBtn = document.getElementById('closeBtn');
+  const closeBtn = requireElement('#closeBtn');
   if (platform === 'linux') {
     closeBtn.style.display = 'flex';  // Show close button on Linux
     closeBtn.addEventListener('click', () => {
@@ -136,7 +138,7 @@ async function init() {
   
   // 監聽設定變更事件
   if (window.xivtc.events) {
-    window.xivtc.events.on('config-changed', async (data) => {
+    window.xivtc.events.on('config-changed', async (data: ConfigChanged) => {
       console.log('[Login] Received config-changed event:', data);
       handleConfigChanged(data);
       // 處理 Dalamud 設定變更
@@ -233,9 +235,9 @@ async function init() {
  * - Manual input clears auto-filled state for reCaptcha consideration
  */
 function bindKeyboardNavigation() {
-  const emailInput = document.getElementById('email');
-  const passwordInput = document.getElementById('password');
-  const otpInput = (document.getElementById('otp') as HTMLInputElement);
+  const emailInput = requireElement('#email');
+  const passwordInput = requireElement('#password');
+  const otpInput = requireElement<HTMLInputElement>('#otp');
   
   // Clear auto-filled state when user manually types
   emailInput.addEventListener('input', () => {
@@ -286,11 +288,11 @@ async function handleLogin(event?: Event) {
   }
   
   // Get form values
-  const email = (document.getElementById('email') as HTMLInputElement).value.trim();
-  const password = (document.getElementById('password') as HTMLInputElement).value;
-  const otp = (document.getElementById('otp') as HTMLInputElement).value.trim();
-  const autoFillOTP = (document.getElementById('autoFillOTP') as HTMLInputElement).checked;
-  const rememberPassword = (document.getElementById('rememberPassword') as HTMLInputElement).checked;
+  const email = requireElement<HTMLInputElement>('#email').value.trim();
+  const password = requireElement<HTMLInputElement>('#password').value;
+  const otp = requireElement<HTMLInputElement>('#otp').value.trim();
+  const autoFillOTP = requireElement<HTMLInputElement>('#autoFillOTP').checked;
+  const rememberPassword = requireElement<HTMLInputElement>('#rememberPassword').checked;
   
   // Get OTP secret if provided
   const otpSecret = getOTPSecretInput();
@@ -333,7 +335,7 @@ async function handleLogin(event?: Event) {
     
     let data;
     try {
-      data = await handleApiResponse(response);
+      data = await handleApiResponse<LoginData>(response);
     } catch (error) {
       console.error('[Login] API error:', getApiErrorMessage(error, i18n));
       throw new Error(getApiErrorMessage(error, i18n));
@@ -351,8 +353,8 @@ async function handleLogin(event?: Event) {
     
     // Save session ID and subscription info to localStorage
     localStorage.setItem('sessionId', data.sessionId);
-    localStorage.setItem('subscriptionType', data.subscriptionType);
-    localStorage.setItem('remain', data.remain);
+    localStorage.setItem('subscriptionType', String(data.subscriptionType));
+    localStorage.setItem('remain', String(data.remain));
     
     // Save or clear password based on rememberPassword checkbox
     if (rememberPassword) {
@@ -361,7 +363,7 @@ async function handleLogin(event?: Event) {
     } else {
       console.log('[Login] Not saving password (remember unchecked)');
       // Clear password field after successful login
-      (document.getElementById('password') as HTMLInputElement).value = '';
+      requireElement<HTMLInputElement>('#password').value = '';
     }
     
     // Save OTP secret if provided
@@ -403,13 +405,14 @@ async function getRecaptchaToken() {
   await new Promise(resolve => setTimeout(resolve, 800));
   
   return new Promise<string>((resolve, reject) => {
-    if (typeof grecaptcha === 'undefined' || !grecaptcha.enterprise) {
+    const enterprise = typeof grecaptcha === 'undefined' ? undefined : grecaptcha.enterprise;
+    if (!enterprise) {
       reject(new Error('reCAPTCHA not loaded'));
       return;
     }
     
-    grecaptcha.enterprise.ready(() => {
-      grecaptcha.enterprise.execute(SITE_KEY, { action: 'LOGIN' })
+    enterprise.ready(() => {
+      enterprise.execute(SITE_KEY, { action: 'LOGIN' })
         .then(token => {
           console.log('[Login] reCAPTCHA token length:', token.length);
           resolve(token);
@@ -426,9 +429,9 @@ async function getRecaptchaToken() {
  * Validate login form
  */
 function validateLoginForm() {
-  const email = (document.getElementById('email') as HTMLInputElement).value.trim();
-  const password = (document.getElementById('password') as HTMLInputElement).value;
-  const otp = (document.getElementById('otp') as HTMLInputElement).value.trim();
+  const email = requireElement<HTMLInputElement>('#email').value.trim();
+  const password = requireElement<HTMLInputElement>('#password').value;
+  const otp = requireElement<HTMLInputElement>('#otp').value.trim();
   
   // Email format validation
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -469,7 +472,7 @@ function handleRelogin() {
   setLoginState('idle');
   
   // Clear OTP field
-  (document.getElementById('otp') as HTMLInputElement).value = '';
+  requireElement<HTMLInputElement>('#otp').value = '';
 }
 
 /**
@@ -552,7 +555,7 @@ async function handleLaunchGame() {
   
   console.log('[Login] Launching game with session:', sessionId);
   
-  const launchButton = (document.getElementById('launchButton') as HTMLButtonElement);
+  const launchButton = requireElement<HTMLButtonElement>('#launchButton');
   launchButton.disabled = true;
   setButtonI18n(launchButton, 'login.launching');
   
@@ -568,7 +571,7 @@ async function handleLaunchGame() {
     
     let data;
     try {
-      data = await handleApiResponse(response);
+      data = await handleApiResponse<{ processId: number | null }>(response);
     } catch (error) {
       console.error('[Login] Failed to launch game:', getApiErrorMessage(error, i18n));
       showError(i18n.t('login.launch_failed', { message: getApiErrorMessage(error, i18n) }));
@@ -596,7 +599,7 @@ async function handleLaunchGame() {
  * Wait for game to exit and handle exit code
  */
 async function waitForGameExit() {
-  const launchButton = (document.getElementById('launchButton') as HTMLButtonElement);
+  const launchButton = requireElement<HTMLButtonElement>('#launchButton');
   
   try {
     console.log('[Login] Waiting for game exit...');
@@ -607,7 +610,7 @@ async function waitForGameExit() {
     
     let data;
     try {
-      data = await handleApiResponse(response);
+      data = await handleApiResponse<{ exitCode: number }>(response);
     } catch (error) {
       console.error('[Login] Wait for exit error:', getApiErrorMessage(error, i18n));
       return;
@@ -632,7 +635,7 @@ async function waitForGameExit() {
 /**
  * Show warning dialog for abnormal game exit
  */
-function showGameExitWarning(exitCode) {
+function showGameExitWarning(exitCode: number) {
   const message = i18n.t('login.game_exit_abnormal', { exitCode });
   
   // Use native dialog if available, otherwise alert
@@ -650,14 +653,14 @@ function showGameExitWarning(exitCode) {
 /**
  * Set login UI state
  */
-function setLoginState(state, sessionId = null, subscriptionType = null, remain = null) {
+function setLoginState(state: 'idle' | 'loading' | 'success', sessionId: string | null = null, subscriptionType: number | null = null, remain: number | null = null) {
   console.log('[Login] State change:', currentState, '->', state);
   currentState = state;
   
-  const loginForm = document.getElementById('loginForm');
-  const loadingView = document.getElementById('loadingView');
-  const successView = document.getElementById('successView');
-  const loginButton = (document.getElementById('loginButton') as HTMLButtonElement);
+  const loginForm = requireElement('#loginForm');
+  const loadingView = requireElement('#loadingView');
+  const successView = requireElement('#successView');
+  const loginButton = requireElement<HTMLButtonElement>('#loginButton');
   
   switch (state) {
     case 'idle':
@@ -683,7 +686,7 @@ function setLoginState(state, sessionId = null, subscriptionType = null, remain 
       successView.style.display = 'block';
       
       // Handle launch button state
-      const launchButton = (document.getElementById('launchButton') as HTMLButtonElement);
+      const launchButton = document.querySelector<HTMLButtonElement>('#launchButton');
       if (launchButton) {
         // 初始禁用，等待方案B更新檢查完成
         launchButton.disabled = true;
@@ -707,7 +710,7 @@ function setLoginState(state, sessionId = null, subscriptionType = null, remain 
         const safetyCheckInterval = setInterval(() => {
           if (isEnvironmentInitialized && !isUpdating() && !isDalamudUpdating()) {
             clearInterval(safetyCheckInterval);
-            const btn = (document.getElementById('launchButton') as HTMLButtonElement);
+            const btn = document.querySelector<HTMLButtonElement>('#launchButton');
             if (btn && btn.disabled) {
               console.log('[Login] Safety check: all ready, enabling launch button');
               btn.disabled = false;
@@ -739,7 +742,7 @@ function updateSubscriptionInfo(subscriptionType: number, remainSeconds: number)
                      subscriptionType === 2 ? 'login.sub_credit' : 
                      'login.sub_unknown';
   
-  const sessionInfo = document.getElementById('sessionInfo');
+  const sessionInfo = requireElement('#sessionInfo');
   sessionInfo.innerHTML = `
     <div style="text-align: left; line-height: 1.8;">
       <div><span data-i18n="login.sub_type">${i18n.t('login.sub_type')}</span><br><strong style="padding-left: 1em;" data-i18n="${subTypeKey}">${i18n.t(subTypeKey)}</strong></div>
@@ -765,7 +768,7 @@ function updateSubscriptionInfo(subscriptionType: number, remainSeconds: number)
 /**
  * Format seconds into a human-readable time string (days, hours, minutes, seconds)
  */
-function formatCountdown(totalSeconds) {
+function formatCountdown(totalSeconds: number) {
   if (totalSeconds <= 0) return i18n.t('login.time_less_1h');
   
   const days = Math.floor(totalSeconds / 86400);
@@ -785,7 +788,7 @@ function formatCountdown(totalSeconds) {
 /**
  * Start remain countdown timer (subscription remaining time, precise to seconds)
  */
-function startRemainCountdown(remainSeconds) {
+function startRemainCountdown(remainSeconds: number) {
   clearCountdownTimers('remain');
   
   // 只在首次設定 expireTime，語言切換重新渲染時沿用已有的
@@ -795,7 +798,7 @@ function startRemainCountdown(remainSeconds) {
   
   function updateRemain() {
     const el = document.getElementById('remainCountdown');
-    if (!el) { clearCountdownTimers('remain'); return; }
+    if (!el || remainExpireTime === null) { clearCountdownTimers('remain'); return; }
     
     const remaining = Math.max(0, Math.floor((remainExpireTime - Date.now()) / 1000));
     el.textContent = formatCountdown(remaining);
@@ -824,7 +827,7 @@ function startSessionCountdown() {
   function updateSession() {
     const el = document.getElementById('sessionCountdown');
     const warningEl = document.getElementById('sessionWarning');
-    if (!el) { clearCountdownTimers('session'); return; }
+    if (!el || sessionObtainedAt === null) { clearCountdownTimers('session'); return; }
     
     const elapsed = Math.floor((Date.now() - sessionObtainedAt) / 1000);
     el.textContent = formatCountdown(elapsed);
@@ -847,7 +850,7 @@ function startSessionCountdown() {
 /**
  * Clear countdown timers
  */
-function clearCountdownTimers(type) {
+function clearCountdownTimers(type: 'remain' | 'session' | 'all') {
   if (type === 'remain' || type === 'all') {
     if (remainTimerId) { clearInterval(remainTimerId); remainTimerId = null; }
     if (type === 'all') remainExpireTime = null;
@@ -861,8 +864,8 @@ function clearCountdownTimers(type) {
 /**
  * Show error message
  */
-function showError(message) {
-  const errorElement = document.getElementById('errorMessage');
+function showError(message: string) {
+  const errorElement = requireElement('#errorMessage');
   errorElement.textContent = message;
   errorElement.classList.add('show');
   
@@ -875,8 +878,8 @@ function showError(message) {
 /**
  * Get user-friendly error message
  */
-function getErrorMessage(error) {
-  const message = error.message || error.toString();
+function getErrorMessage(error: unknown) {
+  const message = error instanceof Error ? error.message || error.toString() : String(error);
   
   // Map error codes to i18n keys
   const errorMap = {
@@ -922,7 +925,7 @@ function startEnvironmentInitialization() {
       console.log('[ENV-INIT] Windows platform detected, skipping Wine initialization');
       isEnvironmentInitialized = true;
       const launchButton = document.getElementById('launchButton');
-      const settingsBtn = (document.getElementById('settingsBtn') as HTMLButtonElement);
+      const settingsBtn = document.querySelector<HTMLButtonElement>('#settingsBtn');
       if (settingsBtn) {
         settingsBtn.disabled = false;
       }
@@ -941,12 +944,12 @@ function startEnvironmentInitialization() {
   console.log('[ENV-INIT] Starting environment initialization...');
   
   // Get title bar elements
-  const titleBarCard = document.querySelector('.title-bar-card');
-  const titleBarText = document.getElementById('titleBarText');
+  const titleBarCard = requireElement('.title-bar-card');
+  const titleBarText = requireElement('#titleBarText');
   const progressBarBg = document.getElementById('progressBarBg');
-  const progressFill = document.getElementById('progressFill');
-  const launchButton = (document.getElementById('launchButton') as HTMLButtonElement);
-  const settingsBtn = (document.getElementById('settingsBtn') as HTMLButtonElement);
+  const progressFill = requireElement('#progressFill');
+  const launchButton = requireElement<HTMLButtonElement>('#launchButton');
+  const settingsBtn = requireElement<HTMLButtonElement>('#settingsBtn');
   
   console.log('[ENV-INIT] UI elements:', {
     titleBarCard: !!titleBarCard,
@@ -1158,8 +1161,8 @@ function startEnvironmentInitialization() {
 /**
  * Show message in title bar
  */
-function showTitleMessage(message) {
-  const titleBarText = document.getElementById('titleBarText');
+function showTitleMessage(message: string) {
+  const titleBarText = requireElement('#titleBarText');
   const originalText = titleBarText.textContent;
   
   titleBarText.textContent = message;
@@ -1217,7 +1220,7 @@ async function checkGameDirectorySetup() {
     
     let config;
     try {
-      config = await handleApiResponse(response);
+      config = await handleApiResponse<AppConfig>(response);
     } catch (error) {
       console.error('[GameSetup] Failed to load config:', getApiErrorMessage(error, i18n));
       await showGameSetupDialog();
@@ -1257,9 +1260,9 @@ async function checkGameDirectorySetup() {
  */
 function showGameSetupDialog() {
   return new Promise<void>((resolve) => {
-    const dialog = document.getElementById('gameSetupDialog');
-    const existingBtn = document.getElementById('existingGameButton');
-    const installBtn = document.getElementById('installGameButton');
+    const dialog = requireElement('#gameSetupDialog');
+    const existingBtn = requireElement('#existingGameButton');
+    const installBtn = requireElement('#installGameButton');
     
     dialog.style.display = 'flex';
     
@@ -1351,7 +1354,7 @@ function showGameSetupDialog() {
 /**
  * Save game path to config
  */
-async function saveGamePath(gamePath) {
+async function saveGamePath(gamePath: string) {
   try {
     console.log('[GameSetup] Saving game path:', gamePath);
     
@@ -1360,7 +1363,7 @@ async function saveGamePath(gamePath) {
     
     let config;
     try {
-      config = await handleApiResponse(response);
+      config = await handleApiResponse<GlobalConfig>(response);
     } catch (error) {
       console.error('[GameSetup] Failed to load config:', getApiErrorMessage(error, i18n));
       throw new Error(`Failed to load config: ${getApiErrorMessage(error, i18n)}`);
@@ -1409,7 +1412,7 @@ export {
 /**
  * 顯示標題欄進度條
  */
-export function showTitleBarProgress(percentage, message) {
+export function showTitleBarProgress(percentage: number, message: string) {
   const titleBarCard = document.querySelector('.title-bar-card');
   const titleBarText = document.getElementById('titleBarText');
   const progressFill = document.getElementById('progressFill');

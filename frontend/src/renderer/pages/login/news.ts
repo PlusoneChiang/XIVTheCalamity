@@ -2,9 +2,15 @@ import { ipcFetch } from '../../utils/ipc.ts';
 import i18n from '../../i18n/index.ts';
 
 const LOCAL_IMAGE_HOSTS = new Set(['file.ffxiv.com.tw']);
+type News = {
+  banners?: { imageUrl: string; url: string }[];
+  items?: { title: string; category: string; date: string; url: string; isPinned: boolean }[];
+  moreUrl?: string;
+};
+
 const CATEGORIES = ['最新', '活動', '更新', '維護', '其他'];
 
-function isLocalUrl(value, hosts) {
+function isLocalUrl(value: string, hosts: ReadonlySet<string>) {
   try {
     const url = new URL(value);
     return url.protocol === 'https:'
@@ -17,15 +23,15 @@ function isLocalUrl(value, hosts) {
   }
 }
 
-function isLocalLink(value) {
+function isLocalLink(value: string) {
   return isExternalUrl(value);
 }
 
-function isLocalImage(value) {
+function isLocalImage(value: string) {
   return isLocalUrl(value, LOCAL_IMAGE_HOSTS);
 }
 
-function isExternalUrl(value) {
+function isExternalUrl(value: string) {
   try {
     const url = new URL(value);
     return url.protocol === 'https:' && url.username === '' && url.password === ''
@@ -35,18 +41,18 @@ function isExternalUrl(value) {
   }
 }
 
-function openExternal(url, validator = isLocalLink) {
+function openExternal(url: string, validator = isLocalLink) {
   if (validator(url)) window.xivtc.openExternal(url);
 }
 
-function localizedText(key) {
+function localizedText(key: 'loading' | 'unavailable' | 'retry' | 'empty') {
   const english = i18n.locale === 'en-US';
   return english
     ? ({ loading: 'Loading official announcements…', unavailable: 'Official announcements are currently unavailable.', retry: 'Retry', empty: 'No announcements are available.' })[key]
     : ({ loading: '載入官方公告中…', unavailable: '目前無法載入官方公告。', retry: '重新整理', empty: '目前沒有可顯示的公告。' })[key];
 }
 
-function button(text, className, onClick) {
+function button(text: string, className: string, onClick: (event: MouseEvent) => void) {
   const element = document.createElement('button');
   element.type = 'button';
   element.className = className;
@@ -55,7 +61,7 @@ function button(text, className, onClick) {
   return element;
 }
 
-function showError(container) {
+function showError(container: HTMLElement) {
   container.replaceChildren();
   const status = document.createElement('div');
   status.className = 'local-news-status local-news-error';
@@ -64,7 +70,7 @@ function showError(container) {
   container.append(status);
 }
 
-function renderNews(container, news) {
+function renderNews(container: HTMLElement, news: News) {
   const banners = (news.banners || []).filter(banner => isLocalImage(banner.imageUrl) && isLocalLink(banner.url));
   const items = (news.items || []).filter(item => typeof item.title === 'string' && isLocalLink(item.url));
   if (items.length === 0) return showError(container);
@@ -77,13 +83,13 @@ function renderNews(container, news) {
     const link = document.createElement('a');
     let image = document.createElement('img');
     let transitioning = false;
-    let dots;
+    let dots: HTMLDivElement | undefined;
     image.alt = '';
     link.href = '#';
     link.setAttribute('aria-label', i18n.locale === 'en-US' ? 'Open event announcement' : '查看活動公告');
     link.append(image);
     link.addEventListener('click', event => { event.preventDefault(); openExternal(banners[index].url); });
-    const showBanner = async nextIndex => {
+    const showBanner = async (nextIndex: number) => {
       const targetIndex = (nextIndex + banners.length) % banners.length;
       if (transitioning || (image.hasAttribute('src') && targetIndex === index)) return;
       transitioning = true;
@@ -103,7 +109,7 @@ function renderNews(container, news) {
       link.href = banners[index].url;
       link.append(incoming);
       image = incoming;
-      dots.querySelectorAll('button').forEach((dot, dotIndex) => {
+      dots?.querySelectorAll('button').forEach((dot, dotIndex) => {
         dot.classList.toggle('active', dotIndex === index);
         dot.setAttribute('aria-pressed', String(dotIndex === index));
       });
@@ -126,17 +132,17 @@ function renderNews(container, news) {
       const next = button('›', 'next', () => showBanner(index + 1));
       next.setAttribute('aria-label', i18n.locale === 'en-US' ? 'Next banner' : '下一則橫幅');
       banner.append(previous, next);
-      dots = document.createElement('div');
-      dots.className = 'local-news-dots';
+      const controls = document.createElement('div');
+      controls.className = 'local-news-dots';
+      dots = controls;
       banners.forEach((_, dotIndex) => {
         const dot = button('', dotIndex === 0 ? 'active' : '', () => showBanner(dotIndex));
         dot.setAttribute('aria-label', i18n.locale === 'en-US' ? `Banner ${dotIndex + 1}` : `第 ${dotIndex + 1} 則橫幅`);
         dot.setAttribute('aria-pressed', String(dotIndex === 0));
-        dots.append(dot);
+        controls.append(dot);
       });
-      banner.append(dots);
+      banner.append(controls);
     }
-    dots ??= document.createElement('div');
     showBanner(0);
     if (banners.length > 1 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const timer = setInterval(() => {
@@ -154,9 +160,9 @@ function renderNews(container, news) {
   tabs.className = 'local-news-tabs';
   const list = document.createElement('div');
   list.className = 'local-news-list';
-  const renderItems = category => {
+  const renderItems = (category: string) => {
     list.replaceChildren();
-    const selectedItems = groups.get(category);
+    const selectedItems = groups.get(category) ?? [];
     if (selectedItems.length === 0) {
       const empty = document.createElement('p');
       empty.className = 'local-news-status';
@@ -197,15 +203,16 @@ function renderNews(container, news) {
   }
   renderItems('最新');
   container.append(tabs, list);
-  if (isLocalLink(news.moreUrl)) {
+  const moreUrl = news.moreUrl;
+  if (moreUrl && isLocalLink(moreUrl)) {
     const footer = document.createElement('div');
     footer.className = 'local-news-footer';
-    footer.append(button('更多公告 ›', 'local-news-more', () => openExternal(news.moreUrl)));
+    footer.append(button('更多公告 ›', 'local-news-more', () => openExternal(moreUrl)));
     container.append(footer);
   }
 }
 
-async function loadLocalNews(container) {
+async function loadLocalNews(container: HTMLElement) {
   container.replaceChildren();
   const status = document.createElement('p');
   status.className = 'local-news-status';
@@ -215,7 +222,7 @@ async function loadLocalNews(container) {
     const response = await ipcFetch('/api/news');
     const payload = await response.json();
     if (!response.ok || !payload || typeof payload !== 'object' || !('success' in payload) || !payload.success || !('data' in payload) || !payload.data) throw new Error('News request failed');
-    renderNews(container, payload.data);
+    renderNews(container, payload.data as News);
   } catch (error) {
     console.warn('[News] Failed to load local news:', error);
     showError(container);

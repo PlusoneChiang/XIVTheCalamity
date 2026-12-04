@@ -3,12 +3,13 @@
  * Handles account dropdown, password toggle, and OTP management
  */
 
+import { requireElement } from '../../utils/dom.ts';
 import { getSavedAccounts, getAccount, deleteAccount, getDecryptedPassword, hasOTPSecret, getDecryptedOTPSecret, saveOTPSecret, getAutoFillOTP, saveAutoFillOTP, getLastUsedAccount, getBoundProfile, initializeAccountProfileBindings } from '../../utils/credentialsStore.ts';
 import { generateTOTP, getRemainingSeconds, isValidTOTPSecret } from '../../utils/totp.ts';
 import i18n from '../../i18n/index.ts';
 
 // State
-let otpInterval = null;
+let otpInterval: number | null = null;
 let currentEmail = '';
 let currentActiveProfile = 'default';
 
@@ -23,7 +24,7 @@ export const autoFilledFields = {
 /**
  * Reset auto-filled state for a specific field
  */
-export function clearAutoFilledState(field) {
+export function clearAutoFilledState(field: 'email' | 'password' | 'otp') {
   if (field in autoFilledFields) {
     autoFilledFields[field] = false;
   }
@@ -76,8 +77,8 @@ export async function initAccountManagement() {
  * Bind account dropdown events
  */
 function bindAccountDropdown() {
-  const btn = document.getElementById('accountDropdownBtn');
-  const dropdown = document.getElementById('accountDropdown');
+  const btn = requireElement('#accountDropdownBtn');
+  const dropdown = requireElement('#accountDropdown');
   
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -98,7 +99,7 @@ function bindAccountDropdown() {
  * Load and display saved accounts in dropdown
  */
 async function loadAccountDropdown() {
-  const dropdown = document.getElementById('accountDropdown');
+  const dropdown = requireElement('#accountDropdown');
   const accounts = await getSavedAccounts();
   
   if (accounts.length === 0) {
@@ -114,17 +115,19 @@ async function loadAccountDropdown() {
   `).join('');
   
   // Bind click events
-  dropdown.querySelectorAll('.dropdown-item').forEach(item => {
+  dropdown.querySelectorAll<HTMLElement>('.dropdown-item').forEach(item => {
     item.addEventListener('click', async (e) => {
-      if ((e.target as HTMLElement).classList.contains('delete-btn')) {
+      if (e.target instanceof HTMLElement && e.target.classList.contains('delete-btn')) {
         e.stopPropagation();
-        const email = (e.target as HTMLElement).dataset.email;
+        const email = e.target.dataset.email;
+        if (!email) return;
         if (confirm(i18n.t('account.delete_confirm', { email }))) {
           deleteAccount(email);
           loadAccountDropdown();
         }
       } else {
-        const email = (item as HTMLElement).dataset.email;
+        const email = item.dataset.email;
+        if (!email) return;
         await selectAccount(email);
         dropdown.style.display = 'none';
       }
@@ -137,14 +140,14 @@ async function loadAccountDropdown() {
  * @param {string} email - The email to select
  * @param {boolean} isStartup - Whether this is called during startup (affects focus behavior)
  */
-async function selectAccount(email, isStartup = false) {
+async function selectAccount(email: string, isStartup = false) {
   // Reset auto-filled states
   autoFilledFields.email = false;
   autoFilledFields.password = false;
   autoFilledFields.otp = false;
   
   // Fill email
-  (document.getElementById('email') as HTMLInputElement).value = email;
+  requireElement<HTMLInputElement>('#email').value = email;
   currentEmail = email;
   autoFilledFields.email = true;
 
@@ -158,8 +161,8 @@ async function selectAccount(email, isStartup = false) {
   
   // Fill password and set remember checkbox
   const password = await getDecryptedPassword(email);
-  const rememberCheckbox = (document.getElementById('rememberPassword') as HTMLInputElement);
-  const passwordInput = (document.getElementById('password') as HTMLInputElement);
+  const rememberCheckbox = requireElement<HTMLInputElement>('#rememberPassword');
+  const passwordInput = requireElement<HTMLInputElement>('#password');
   
   if (password) {
     passwordInput.value = password;
@@ -172,7 +175,7 @@ async function selectAccount(email, isStartup = false) {
   
   // Check and set auto-fill OTP checkbox
   const autoFill = await getAutoFillOTP(email);
-  const checkbox = (document.getElementById('autoFillOTP') as HTMLInputElement);
+  const checkbox = requireElement<HTMLInputElement>('#autoFillOTP');
   checkbox.checked = autoFill;
   
   // If auto-fill is enabled, start OTP
@@ -188,7 +191,7 @@ async function selectAccount(email, isStartup = false) {
         passwordInput.focus();
       } else if (!autoFilledFields.otp) {
         // Email and password filled, focus OTP
-        document.getElementById('otp').focus();
+        document.getElementById('otp')?.focus();
       }
       // If all filled, don't focus anything (force user to click login for reCaptcha)
     }, 100);
@@ -242,7 +245,7 @@ async function autoFillLastUsedAccount() {
 /**
  * Switch active profile based on account binding
  */
-async function switchProfileForAccount(email) {
+async function switchProfileForAccount(email: string) {
   try {
     const targetProfile = await getBoundProfile(email);
     console.log(`[AccountManagement] Account ${email} is bound to profile ${targetProfile}`);
@@ -274,10 +277,10 @@ async function switchProfileForAccount(email) {
  * Bind password toggle (show/hide)
  */
 function bindPasswordToggle() {
-  const btn = document.getElementById('passwordToggleBtn');
-  const input = (document.getElementById('password') as HTMLInputElement);
-  const eyeIcon = btn.querySelector<HTMLElement>('.eye-icon');
-  const eyeSlashIcon = btn.querySelector<HTMLElement>('.eye-slash-icon');
+  const btn = requireElement('#passwordToggleBtn');
+  const input = requireElement<HTMLInputElement>('#password');
+  const eyeIcon = requireElement<HTMLElement>('.eye-icon', btn);
+  const eyeSlashIcon = requireElement<HTMLElement>('.eye-slash-icon', btn);
   
   // Mouse/touch events for "hold to show"
   const showPassword = () => {
@@ -304,7 +307,7 @@ function bindPasswordToggle() {
  * Bind auto-fill OTP checkbox
  */
 function bindOTPAutoFill() {
-  const checkbox = document.getElementById('autoFillOTP');
+  const checkbox = requireElement('#autoFillOTP');
   checkbox.addEventListener('change', handleAutoFillOTPChange);
 }
 
@@ -312,10 +315,10 @@ function bindOTPAutoFill() {
  * Handle auto-fill OTP checkbox change
  */
 export async function handleAutoFillOTPChange() {
-  const checkbox = (document.getElementById('autoFillOTP') as HTMLInputElement);
-  const otpSecretGroup = document.getElementById('otpSecretGroup');
-  const otpInput = (document.getElementById('otp') as HTMLInputElement);
-  const email = (document.getElementById('email') as HTMLInputElement).value.trim();
+  const checkbox = requireElement<HTMLInputElement>('#autoFillOTP');
+  const otpSecretGroup = requireElement('#otpSecretGroup');
+  const otpInput = requireElement<HTMLInputElement>('#otp');
+  const email = requireElement<HTMLInputElement>('#email').value.trim();
   
   if (!checkbox.checked) {
     // Disable auto-fill
@@ -351,7 +354,7 @@ export async function handleAutoFillOTPChange() {
 /**
  * Start OTP auto-fill
  */
-async function startOTPAutoFill(email) {
+async function startOTPAutoFill(email: string) {
   const otpSecret = await getDecryptedOTPSecret(email);
   if (!otpSecret) {
     console.error('[AccountManagement] No OTP secret found');
@@ -359,8 +362,8 @@ async function startOTPAutoFill(email) {
     return;
   }
   
-  const otpInput = (document.getElementById('otp') as HTMLInputElement);
-  const timer = document.getElementById('otpTimer');
+  const otpInput = requireElement<HTMLInputElement>('#otp');
+  const timer = requireElement('#otpTimer');
   
   // Set OTP input to readonly
   otpInput.readOnly = true;
@@ -408,19 +411,18 @@ function stopOTPTimer() {
     otpInterval = null;
   }
   
-  const timer = document.getElementById('otpTimer');
-  timer.classList.add('hidden');
+  document.getElementById('otpTimer')?.classList.add('hidden');
 }
 
 /**
  * Update timer display
  */
-function updateTimerDisplay(seconds) {
+function updateTimerDisplay(seconds: number) {
   const timerText = document.querySelector('.timer-text');
   const timerProgress = document.querySelector<SVGElement>('.timer-progress');
   
   if (timerText) {
-    timerText.textContent = seconds;
+    timerText.textContent = String(seconds);
   }
   
   if (timerProgress) {
@@ -435,7 +437,7 @@ function updateTimerDisplay(seconds) {
  * Bind email input change
  */
 function bindEmailChange() {
-  const emailInput = (document.getElementById('email') as HTMLInputElement);
+  const emailInput = requireElement<HTMLInputElement>('#email');
   emailInput.addEventListener('change', async () => {
     const email = emailInput.value.trim();
     const previousEmail = currentEmail;
@@ -446,16 +448,16 @@ function bindEmailChange() {
       localStorage.setItem('activeAccountEmail', email);
       
       // Reset password and OTP
-      (document.getElementById('password') as HTMLInputElement).value = '';
-      (document.getElementById('otp') as HTMLInputElement).value = '';
+      requireElement<HTMLInputElement>('#password').value = '';
+      requireElement<HTMLInputElement>('#otp').value = '';
       
       // Uncheck autoFillOTP - this will trigger handleAutoFillOTPChange and stop timer
-      const checkbox = (document.getElementById('autoFillOTP') as HTMLInputElement);
+      const checkbox = requireElement<HTMLInputElement>('#autoFillOTP');
       checkbox.checked = false;
       await handleAutoFillOTPChange();
       
       // Uncheck rememberPassword initially
-      const rememberCheckbox = (document.getElementById('rememberPassword') as HTMLInputElement);
+      const rememberCheckbox = requireElement<HTMLInputElement>('#rememberPassword');
       rememberCheckbox.checked = false;
       
       // Try to load account data
@@ -464,7 +466,7 @@ function bindEmailChange() {
         await switchProfileForAccount(email);
         const password = await getDecryptedPassword(email);
         if (password) {
-          (document.getElementById('password') as HTMLInputElement).value = password;
+          requireElement<HTMLInputElement>('#password').value = password;
           rememberCheckbox.checked = true;
         }
       }
@@ -483,7 +485,7 @@ function bindEmailChange() {
  * Bind OTP secret confirm button
  */
 function bindOTPSecretConfirm() {
-  const btn = document.getElementById('confirmOTPSecretBtn');
+  const btn = requireElement('#confirmOTPSecretBtn');
   btn.addEventListener('click', handleOTPSecretConfirm);
 }
 
@@ -491,8 +493,8 @@ function bindOTPSecretConfirm() {
  * Handle OTP secret confirmation
  */
 async function handleOTPSecretConfirm() {
-  const email = (document.getElementById('email') as HTMLInputElement).value.trim();
-  const otpSecretInput = (document.getElementById('otpSecret') as HTMLInputElement);
+  const email = requireElement<HTMLInputElement>('#email').value.trim();
+  const otpSecretInput = requireElement<HTMLInputElement>('#otpSecret');
   const otpSecret = otpSecretInput.value.trim();
   
   if (!email) {
@@ -519,7 +521,7 @@ async function handleOTPSecretConfirm() {
   }
   
   // Collapse OTP secret input area
-  const otpSecretGroup = document.getElementById('otpSecretGroup');
+  const otpSecretGroup = requireElement('#otpSecretGroup');
   otpSecretGroup.classList.remove('expanded');
   setTimeout(() => {
     otpSecretGroup.style.display = 'none';
@@ -535,9 +537,9 @@ async function handleOTPSecretConfirm() {
  * @returns {string|null}
  */
 export function getOTPSecretInput() {
-  const otpSecretGroup = document.getElementById('otpSecretGroup');
+  const otpSecretGroup = requireElement('#otpSecretGroup');
   if (otpSecretGroup.classList.contains('expanded')) {
-    const input = (document.getElementById('otpSecret') as HTMLInputElement);
+    const input = requireElement<HTMLInputElement>('#otpSecret');
     const secret = input.value.trim();
     
     if (!secret) return null;
@@ -566,10 +568,10 @@ export function cleanupAccountManagement() {
  * Re-checks OTP secret availability and updates auto-fill accordingly
  */
 export async function refreshAccountState() {
-  const email = (document.getElementById('email') as HTMLInputElement).value.trim();
+  const email = requireElement<HTMLInputElement>('#email').value.trim();
   if (!email) return;
 
-  const checkbox = (document.getElementById('autoFillOTP') as HTMLInputElement);
+  const checkbox = requireElement<HTMLInputElement>('#autoFillOTP');
   if (!checkbox.checked) return;
 
   const hasSecret = await hasOTPSecret(email);

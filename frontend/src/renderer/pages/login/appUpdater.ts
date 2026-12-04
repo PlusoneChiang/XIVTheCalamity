@@ -1,3 +1,4 @@
+import { requireElement } from '../../utils/dom.ts';
 import { ipcFetch } from '../../utils/ipc.ts';
 /**
  * App Auto-Update UI Manager
@@ -12,7 +13,7 @@ import { parseReleaseNotes } from './releaseNotes.ts';
 
 let updateState = 'idle'; // idle | checking | available | downloading | downloaded | error
 let pendingVersion: string | null = null;
-let resolveUpdatePromise = null;
+let resolveUpdatePromise: (() => void) | null = null;
 let initialCheckDone = false;
 
 /**
@@ -151,18 +152,18 @@ function showUpdateDialog(version: string, releaseNotes: unknown) {
   `;
   document.body.appendChild(overlay);
 
-  document.getElementById('appUpdateDownloadBtn').addEventListener('click', async () => {
+  requireElement('#appUpdateDownloadBtn').addEventListener('click', async () => {
     // Replace buttons with spinner
-    const dialog = overlay.querySelector('.app-update-dialog');
-    dialog.querySelector('.app-update-dialog-icon').textContent = '';
-    dialog.querySelector('.app-update-dialog-icon').innerHTML = '<div class="app-update-spinner"></div>';
-    dialog.querySelector('.app-update-dialog-title').textContent = i18n.t('app_update.starting');
-    dialog.querySelector('.app-update-dialog-buttons').remove();
+    const dialog = requireElement('.app-update-dialog', overlay);
+    requireElement('.app-update-dialog-icon', dialog).textContent = '';
+    requireElement('.app-update-dialog-icon', dialog).innerHTML = '<div class="app-update-spinner"></div>';
+    requireElement('.app-update-dialog-title', dialog).textContent = i18n.t('app_update.starting');
+    requireElement('.app-update-dialog-buttons', dialog).remove();
 
     await window.xivtc.updater.download();
   });
 
-  document.getElementById('appUpdateLaterBtn').addEventListener('click', () => {
+  requireElement('#appUpdateLaterBtn').addEventListener('click', () => {
     removeDialog();
     showReminder('available');
     initialCheckDone = true;
@@ -197,10 +198,10 @@ function showRestartDialog(version: string) {
   `;
   document.body.appendChild(overlay);
 
-  document.getElementById('appUpdateInstallBtn').addEventListener('click', async () => {
-    const button = (document.getElementById('appUpdateInstallBtn') as HTMLButtonElement);
+  requireElement('#appUpdateInstallBtn').addEventListener('click', async () => {
+    const button = requireElement<HTMLButtonElement>('#appUpdateInstallBtn');
     button.disabled = true;
-    overlay.querySelector<HTMLElement>('.app-update-install-error').hidden = true;
+    requireElement<HTMLElement>('.app-update-install-error', overlay).hidden = true;
     try {
       await window.xivtc.updater.install();
     } finally {
@@ -208,7 +209,7 @@ function showRestartDialog(version: string) {
     }
   });
 
-  document.getElementById('appUpdateLaterBtn').addEventListener('click', () => {
+  requireElement('#appUpdateLaterBtn').addEventListener('click', () => {
     removeDialog();
     showReminder('downloaded');
     if (resolveUpdatePromise) {
@@ -220,7 +221,7 @@ function showRestartDialog(version: string) {
 
 // ── Minimized reminder button ───────────────────────
 
-function showReminder(type) {
+function showReminder(type: 'available' | 'downloaded') {
   removeReminder();
 
   const isReady = type === 'downloaded';
@@ -241,6 +242,7 @@ function showReminder(type) {
 
   btn.addEventListener('click', () => {
     removeReminder();
+    if (pendingVersion === null) return;
     if (updateState === 'downloaded') {
       showRestartDialog(pendingVersion);
     } else {
@@ -275,22 +277,24 @@ async function postRosettaAction(path: string) {
     },
     body: '{}'
   });
-  let data = null;
+  let data: unknown = null;
   try {
     data = await response.json();
   } catch {
     // The HTTP status below is still enough to report the failed request.
   }
 
-  if (!response.ok || !data?.success) {
-    throw new Error(data?.error?.message || '');
+  if (!response.ok || !data || typeof data !== 'object' || !('success' in data) || !data.success) {
+    const error = data && typeof data === 'object' && 'error' in data ? data.error : null;
+    throw new Error(error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
+      ? error.message : '');
   }
 }
 
 export function showRosettaDialog() {
   if (window.xivtc?.getPlatform?.() !== 'darwin' || document.getElementById('rosettaOverlay')) return;
 
-  const previouslyFocused = (document.activeElement as HTMLElement);
+  const previouslyFocused = document.activeElement;
   const overlay = document.createElement('div');
   overlay.id = 'rosettaOverlay';
   overlay.className = 'app-update-overlay rosetta-overlay';
@@ -311,29 +315,29 @@ export function showRosettaDialog() {
   `;
   document.body.appendChild(overlay);
 
-  const dialog = overlay.querySelector('.rosetta-dialog');
-  const installButton = overlay.querySelector<HTMLButtonElement>('#rosettaInstallBtn');
-  const cancelButton = overlay.querySelector<HTMLButtonElement>('#rosettaCancelBtn');
-  const error = overlay.querySelector<HTMLElement>('.rosetta-dialog-error');
+  const dialog = requireElement('.rosetta-dialog', overlay);
+  const installButton = requireElement<HTMLButtonElement>('#rosettaInstallBtn', overlay);
+  const cancelButton = requireElement<HTMLButtonElement>('#rosettaCancelBtn', overlay);
+  const error = requireElement<HTMLElement>('.rosetta-dialog-error', overlay);
   let busy = false;
   let installed = false;
 
   const close = () => {
     if (busy) return;
     overlay.remove();
-    previouslyFocused?.focus?.();
+    if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
   };
 
-  const setBusy = (message) => {
+  const setBusy = (message: string) => {
     busy = true;
     installButton.disabled = true;
     cancelButton.disabled = true;
     installButton.innerHTML = `<span class="app-update-spinner" aria-hidden="true"></span><span>${message}</span>`;
     error.hidden = true;
-    overlay.querySelector('a').focus();
+    requireElement('a', overlay).focus();
   };
 
-  const setError = (message) => {
+  const setError = (message: string) => {
     busy = false;
     installButton.disabled = false;
     cancelButton.disabled = false;
@@ -362,9 +366,10 @@ export function showRosettaDialog() {
   });
 
   cancelButton.addEventListener('click', close);
-  overlay.querySelector('a').addEventListener('click', (event) => {
+  const helpLink = requireElement('a', overlay);
+  helpLink.addEventListener('click', (event) => {
     event.preventDefault();
-    window.xivtc?.openExternal?.((event.currentTarget as HTMLAnchorElement).href);
+    window.xivtc?.openExternal?.(helpLink.href);
   });
   dialog.addEventListener('keydown', (event) => {
     if ((event as KeyboardEvent).key === 'Escape' && !busy) {
@@ -374,9 +379,10 @@ export function showRosettaDialog() {
     }
     if ((event as KeyboardEvent).key !== 'Tab') return;
 
-    const focusable = [...dialog.querySelectorAll('a[href], button:not([disabled])')];
-    const first = (focusable[0] as HTMLElement);
-    const last = (focusable.at(-1) as HTMLElement);
+    const focusable = [...dialog.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')];
+    const first = focusable.at(0);
+    const last = focusable.at(-1);
+    if (!first || !last) return;
     if ((event as KeyboardEvent).shiftKey && document.activeElement === first) {
       event.preventDefault();
       last.focus();

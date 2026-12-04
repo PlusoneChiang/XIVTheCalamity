@@ -1033,6 +1033,7 @@ class I18n {
   updateElements() {
     document.querySelectorAll('[data-i18n]').forEach(element => {
       const key = element.getAttribute('data-i18n');
+      if (key === null) return;
       const optionsStr = element.getAttribute('data-i18n-options');
       const options = optionsStr ? JSON.parse(optionsStr) : undefined;
       const translated = this.t(key, options);
@@ -1051,7 +1052,7 @@ class I18n {
     // Update placeholder attributes
     document.querySelectorAll<HTMLInputElement>('[data-i18n-placeholder]').forEach(element => {
       const key = element.getAttribute('data-i18n-placeholder');
-      element.placeholder = this.t(key);
+      if (key !== null) element.placeholder = this.t(key);
     });
   }
   
@@ -1068,8 +1069,7 @@ class I18n {
         mutation.addedNodes.forEach((node) => {
           if (node instanceof Element && node.hasAttribute('data-i18n')) {
             const key = node.getAttribute('data-i18n');
-            const translated = this.t(key);
-            node.textContent = translated;
+            if (key !== null) node.textContent = this.t(key);
           }
         });
       });

@@ -1,3 +1,4 @@
+import type { AppConfig, ConfigChanged } from './contracts.ts';
 import { Buffer } from 'buffer';
 import { ipcFetch, openEventStream } from './ipc.ts';
 
@@ -6,13 +7,16 @@ type UpdateInfo = { updateAvailable: boolean; version: string; releaseNotes?: un
 type UpdateAvailable = Pick<UpdateInfo, 'version' | 'releaseNotes'>;
 type UpdateProgress = { percent: number; bytesPerSecond: number };
 type UpdateError = { message: string; operation?: string };
+type BridgeEvents = {
+  'config-changed': ConfigChanged;
+  'config-updated': AppConfig;
+  'app-update:download-progress': UpdateProgress;
+};
 
 declare global {
   interface Window {
     Buffer: typeof Buffer;
     xivtc: ReturnType<typeof installBridge>;
-    __photinoEventSource?: ReturnType<typeof openEventStream>;
-    __photinoEventListeners?: Record<string, Array<(data: any) => void>>;
     _lastSubscriptionType?: number;
     _lastRemainSeconds?: number;
     _appVersionText?: string;
@@ -27,6 +31,9 @@ window.Buffer = Buffer;
 console.log('[Polyfill] Global Buffer initialized');
 
 function installBridge() {
+  let eventSource: ReturnType<typeof openEventStream> | undefined;
+  const eventListeners = new Map<string, Array<(data: any) => void>>();
+
   async function apiCall(path: string, method = 'POST', body: unknown = null) {
     const options: BridgeOptions = {
       method: method,
@@ -155,7 +162,7 @@ function installBridge() {
       if (res.success && res.data) return res.data;
       return { valid: false, reason: res.error || res.statusText || 'Failed to validate game directory' };
     },
-    showMessageBox: async (options) => {
+    showMessageBox: async (options: { type?: string; title?: string; message?: string; detail?: string; buttons?: string[] }) => {
       const res = await apiCall('/api/dialog/show-message-box', 'POST', options);
       return res.data || { response: 0 };
     },
@@ -163,31 +170,24 @@ function installBridge() {
       send: async (eventName: string, data: unknown) => {
         return await apiCall('/api/events/broadcast', 'POST', { eventName, data });
       },
-      on: (eventName, callback) => {
-        if (!window.__photinoEventSource) {
-          window.__photinoEventSource = openEventStream('/api/events/stream');
-          window.__photinoEventListeners = {};
-          window.__photinoEventSource.onmessage = (e) => {
+      on: <K extends keyof BridgeEvents>(eventName: K, callback: (data: BridgeEvents[K]) => void) => {
+        if (!eventSource) {
+          eventSource = openEventStream('/api/events/stream');
+          eventSource.onmessage = (e) => {
             try {
               const evt = JSON.parse(e.data);
-              const listeners = window.__photinoEventListeners[evt.eventName];
-              if (listeners) {
-                listeners.forEach(cb => cb(evt.data));
-              }
-            } catch(err) {
+              eventListeners.get(evt.eventName)?.forEach(cb => cb(evt.data));
+            } catch (err) {
               console.error('[PhotinoBridge] Error parsing event:', err);
             }
           };
         }
-        if (!window.__photinoEventListeners[eventName]) {
-          window.__photinoEventListeners[eventName] = [];
-        }
-        window.__photinoEventListeners[eventName].push(callback);
+        const listeners = eventListeners.get(eventName);
+        if (listeners) listeners.push(callback);
+        else eventListeners.set(eventName, [callback]);
       },
       off: (eventName: string) => {
-        if (window.__photinoEventListeners) {
-          delete window.__photinoEventListeners[eventName];
-        }
+        eventListeners.delete(eventName);
       }
     },
     updater: {
@@ -277,7 +277,7 @@ function installBridge() {
     }
   });
 
-  function updateLocalDevMode(config) {
+  function updateLocalDevMode(config: AppConfig) {
     if (config && config.launcher) {
       isDevMode = !!config.launcher.developmentMode;
       console.log('[Polyfill] Local devMode updated to:', isDevMode);
@@ -289,7 +289,7 @@ function installBridge() {
     .then(res => res.json())
     .then(json => {
       if (json && typeof json === 'object' && 'success' in json && json.success && 'data' in json && json.data) {
-        updateLocalDevMode(json.data);
+        updateLocalDevMode(json.data as AppConfig);
       }
     })
     .catch(err => console.error('[Polyfill] Failed to fetch initial config:', err));
