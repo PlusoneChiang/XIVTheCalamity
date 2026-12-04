@@ -372,6 +372,18 @@ fn dispatch_route(
         ("GET", "/api/config/path") => {
             ok(json!({"path":config::profile_dir(root,&profile()?)?.join("config.json")}))
         }
+        ("PUT", "/api/config/dalamud") => {
+            let Some(enabled) = body["enabled"].as_bool() else {
+                return Ok((
+                    400,
+                    json!({"success":false,"error":{"code":"CONFIG_INVALID","message":"Dalamud 啟用狀態必須為布林值"}}),
+                ));
+            };
+            let _guard = state.config_write.lock().unwrap();
+            let value = config::set_dalamud_enabled(root, enabled)?;
+            state.broadcast("config-updated", value.clone());
+            ok(value)
+        }
         ("PUT", "/api/config/global") => {
             let valid = body.as_object().is_some_and(|fields| {
                 fields.iter().all(|(field, value)| match field.as_str() {

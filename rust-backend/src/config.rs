@@ -270,6 +270,31 @@ pub fn save_profile_update(
     Ok(effective)
 }
 
+pub fn set_dalamud_enabled(root: &Path, enabled: bool) -> Result<Value> {
+    let profile = active(root)?;
+    let mut global = global(root)?;
+    let mut config = load(root, &profile)?;
+    let was_enabled = config["dalamud"]["enabled"].as_bool().unwrap_or(false);
+    let update_enabled =
+        |enabled| save_profile_update(root, &profile, json!({"dalamud":{"enabled":enabled}}), true);
+    if was_enabled != enabled {
+        config = update_enabled(enabled)?;
+    }
+    if global["showDalamudTab"].as_bool() != Some(enabled) {
+        global["showDalamudTab"] = json!(enabled);
+        if let Err(error) = write(&root.join("global.json"), &global) {
+            if was_enabled != enabled {
+                update_enabled(was_enabled).with_context(|| {
+                    format!("分頁設定儲存失敗（{error:#}），也無法還原 Dalamud 設定")
+                })?;
+            }
+            return Err(error);
+        }
+    }
+    config["launcher"]["showDalamudTab"] = json!(enabled);
+    Ok(config)
+}
+
 pub fn create_profile(root: &Path, name: &str, copy_default: bool) -> Result<()> {
     anyhow::ensure!(name != "default", "預設設定檔已存在");
     let directory = profile_dir(root, name)?;
@@ -354,6 +379,37 @@ pub fn storage_path(root: &Path, kind: &str) -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dalamud_toggle_updates_active_profile_and_global_tab() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path();
+        write(
+            &root.join("config.json"),
+            &json!({"dalamud":{"enabled":true}}),
+        )
+        .unwrap();
+        create_profile(root, "Raid", false).unwrap();
+        switch(root, "Raid").unwrap();
+        let profile = profile_dir(root, "Raid").unwrap();
+        write(
+            &profile.join("config.json"),
+            &json!({"game":{"gamePath":"/game"},"dalamud":{"safeMode":true},"wineCompat":{"leftOptionIsAlt":true}}),
+        )
+        .unwrap();
+
+        for enabled in [true, false] {
+            let updated = set_dalamud_enabled(root, enabled).unwrap();
+            assert_eq!(updated["launcher"]["showDalamudTab"], enabled);
+            assert_eq!(global(root).unwrap()["showDalamudTab"], enabled);
+            assert_eq!(global(root).unwrap()["gamePath"], "/game");
+            let saved = load(root, "Raid").unwrap();
+            assert_eq!(saved["dalamud"]["enabled"], enabled);
+            assert_eq!(saved["dalamud"]["safeMode"], true);
+            assert_eq!(saved["wineCompat"]["leftOptionIsAlt"], true);
+            assert_eq!(load(root, "default").unwrap()["dalamud"]["enabled"], true);
+        }
+    }
 
     #[test]
     fn patch_preserves_omitted_fields_and_rejects_invalid_changes() {

@@ -193,6 +193,7 @@ function updateDalamudTabVisibility() {
   const dalamudTabContent = document.getElementById('tab-dalamud');
   
   if (!currentGlobalConfig?.showDalamudTab) {
+    if (dalamudTabButton?.classList.contains('active')) switchTab('general');
     // Hide Dalamud tab
     if (dalamudTabButton) {
       dalamudTabButton.classList.add('hidden');
@@ -1010,8 +1011,8 @@ function setupEventListeners() {
   });
   
   // Konami Code Dialog buttons
-  requireElement('#konamiYesBtn').addEventListener('click', () => setDalamudTabEnabled(true));
-  requireElement('#konamiNoBtn').addEventListener('click', () => setDalamudTabEnabled(false));
+  requireElement('#konamiEnableBtn').addEventListener('click', () => setDalamudEnabled(true));
+  requireElement('#konamiDisableBtn').addEventListener('click', () => setDalamudEnabled(false));
   
   // Close Konami Code dialog when clicking overlay background
   requireElement('#konamiCodeOverlay').addEventListener('click', async (e) => {
@@ -1137,6 +1138,7 @@ function handleKonamiCodeInput(event: KeyboardEvent) {
  * Show Konami Code dialog
  */
 function showKonamiCodeDialog() {
+  if (requireElement('#loadingOverlay').style.display === 'flex') return;
   const overlay = document.getElementById('konamiCodeOverlay');
   if (overlay) {
     overlay.style.display = 'flex';
@@ -1157,41 +1159,32 @@ function hideKonamiCodeDialog() {
   }
 }
 
-/**
- * Set the hidden advanced tab state via Konami code and save immediately
- */
-async function setDalamudTabEnabled(enabled: boolean) {
+async function setDalamudEnabled(enabled: boolean) {
+  hideKonamiCodeDialog();
+  showLoadingOverlay(i18n.t('settings.applying'));
   try {
-    if (!currentGlobalConfig) throw new Error(i18n.t('settings.load_failed'));
-    const action = enabled ? 'enable' : 'disable';
-    console.log(`[Settings] Saving hidden tab setting via Konami code: ${action}`);
-    
-    const response = await window.xivtc.backend.call('/api/config/global', {
+    if (!currentConfig || !currentGlobalConfig) throw new Error(i18n.t('settings.load_failed'));
+    const wasEnabled = currentConfig.dalamud?.enabled === true;
+    const response = await window.xivtc.backend.call('/api/config/dalamud', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: {
-        ...currentGlobalConfig,
-        showDalamudTab: enabled
-      }
+      body: { enabled }
     });
-    
-    if (response.ok && response.data) {
-      // 2. Hide dialog
-      hideKonamiCodeDialog();
-      
-      currentGlobalConfig = { ...currentGlobalConfig, showDalamudTab: enabled };
-      updateDalamudTabVisibility();
-      
-      // 4. Show feedback message
-      showSuccess(i18n.t('settings.konami.success') || '✓ 設定已儲存');
-      console.log(`[Settings] Hidden tab setting ${action} successfully`);
-    } else {
-      throw new Error(`Failed to save hidden tab setting`);
+    const config: AppConfig | undefined = response.data?.data;
+    if (!response.ok || !config) throw new Error(response.data?.error?.message || i18n.t('settings.konami.error'));
+
+    currentConfig.dalamud = config.dalamud;
+    currentGlobalConfig.showDalamudTab = enabled;
+    requireElement<HTMLInputElement>('#dalamudEnabled').checked = enabled;
+    updateDalamudTabVisibility();
+    if (wasEnabled !== enabled) {
+      await window.xivtc.events.send('config-changed', { dalamudEnabledChanged: enabled });
     }
+    showSuccess(i18n.t('settings.konami.success'));
   } catch (error) {
-    console.error(`[Settings] Failed to save hidden tab setting:`, error);
-    hideKonamiCodeDialog();
-    showError(i18n.t('settings.konami.error') || '✗ 無法儲存設定');
+    console.error('[Settings] Failed to save Dalamud settings:', error);
+    showError((error instanceof Error && error.message) || i18n.t('settings.konami.error'));
+  } finally {
+    hideLoadingOverlay();
   }
 }
 

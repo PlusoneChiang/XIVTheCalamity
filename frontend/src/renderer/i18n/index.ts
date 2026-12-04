@@ -160,7 +160,9 @@ const translations = {
     'settings.general.theme_valentine': '戀人節 💕',
     
     // Konami Code
-    'settings.konami.prompt': '是否套用此設定？',
+    'settings.konami.description': '是否啟用 Dalamud 擴充套件框架？',
+    'settings.konami.risk': '使用 Dalamud 可能導致帳號停權或遊戲閃退，相關風險請自行承擔。',
+    'settings.konami.disable': '停用 Dalamud',
     'settings.konami.success': '✓ 設定已儲存',
     'settings.konami.error': '✗ 無法儲存設定',
     
@@ -645,7 +647,9 @@ const translations = {
     'settings.general.theme_valentine': "Valentine's Day 💕",
     
     // Konami Code
-    'settings.konami.prompt': 'Apply this setting?',
+    'settings.konami.description': 'Enable the Dalamud plugin framework?',
+    'settings.konami.risk': 'Dalamud may lead to account suspension or game crashes. Use at your own risk.',
+    'settings.konami.disable': 'Disable Dalamud',
     'settings.konami.success': '✓ Setting saved',
     'settings.konami.error': '✗ Unable to save setting',
     

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using XIVTheCalamity.DTOs;
 using XIVTheCalamity.Core.Models;
 using XIVTheCalamity.Core.Services;
@@ -49,6 +50,61 @@ public static class ConfigEndpoints
             {
                 logger.LogError(ex, "Failed to save global configuration");
                 return Results.Json(ApiErrorResponse.Create("GLOBAL_CONFIG_SAVE_FAILED", "無法儲存全域設定。", ex.Message),
+                    AppJsonContext.Default.ApiErrorResponse, statusCode: 500);
+            }
+        });
+
+        group.MapPut("/dalamud", async (
+            JsonElement body,
+            ConfigService configService,
+            XIVTheCalamity.Services.EventBroadcastHub eventHub,
+            ILogger<Program> logger) =>
+        {
+            if (body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("enabled", out var value) ||
+                value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                return Results.BadRequest(ApiErrorResponse.Create("CONFIG_INVALID", "Dalamud 啟用狀態必須為布林值"));
+            }
+
+            try
+            {
+                var enabled = value.GetBoolean();
+                var profile = PlatformPathService.Instance.ActiveProfile;
+                var global = await configService.LoadGlobalConfigAsync();
+                var config = await configService.LoadConfigAsync(profile);
+                var wasEnabled = config.Dalamud.Enabled;
+                if (wasEnabled != enabled)
+                {
+                    config.Dalamud.Enabled = enabled;
+                    await configService.SaveConfigAsync(config, profile);
+                }
+
+                if (global.ShowDalamudTab != enabled)
+                {
+                    global.ShowDalamudTab = enabled;
+                    try
+                    {
+                        await configService.SaveGlobalConfigAsync(global);
+                    }
+                    catch
+                    {
+                        if (wasEnabled != enabled)
+                        {
+                            config.Dalamud.Enabled = wasEnabled;
+                            await configService.SaveConfigAsync(config, profile);
+                        }
+                        throw;
+                    }
+                }
+
+                config.Launcher.ShowDalamudTab = enabled;
+                eventHub.Broadcast("config-updated", JsonSerializer.SerializeToElement(config, AppJsonContext.Default.AppConfig));
+                return Results.Json(ApiResponse<AppConfig>.Ok(config), AppJsonContext.Default.ApiResponseAppConfig);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Failed to save Dalamud settings");
+                return Results.Json(ApiErrorResponse.Create("CONFIG_SAVE_FAILED", "無法儲存 Dalamud 設定", ex.Message),
                     AppJsonContext.Default.ApiErrorResponse, statusCode: 500);
             }
         });
