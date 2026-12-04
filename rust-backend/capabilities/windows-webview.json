@@ -1,0 +1,11 @@
+{
+  "identifier": "windows-webview",
+  "description": "WebView2 以來源識別 IPC；dispatch 另外驗證主視窗的登入頁或設定頁網址。",
+  "platforms": ["windows"],
+  "local": false,
+  "windows": ["main"],
+  "remote": {
+    "urls": ["https://user.ffxiv.com.tw"]
+  },
+  "permissions": ["allow-dispatch"]
+}

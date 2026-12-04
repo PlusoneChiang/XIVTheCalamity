@@ -66,16 +66,19 @@ async function init() {
   const platformClass = platform === 'darwin' ? 'platform-darwin' : (platform === 'win32' ? 'platform-windows' : 'platform-linux');
   document.body.classList.add(platformClass);
 
-  // macOS 透過 Tauri 啟動原生視窗拖曳。
-  if (platform === 'darwin') {
-    const titleBar = document.querySelector('.title-bar');
-    if (titleBar) {
-      titleBar.addEventListener('mousedown', (e) => {
-        if ((e as MouseEvent).button === 0) { // 只允許滑鼠左鍵
-          window.xivtc.backend.call('/api/window/start-drag', { method: 'POST' });
-        }
-      });
+  requireElement('.title-bar').addEventListener('mousedown', (event) => {
+    if ((event as MouseEvent).button === 0) {
+      window.xivtc.backend.call('/api/window/start-drag', { method: 'POST' });
     }
+  });
+  if (platform === 'win32' || platform === 'linux') {
+    document.documentElement.classList.add('frameless-window');
+    requireElement('#minimizeBtn').addEventListener('click', () => {
+      window.xivtc.backend.call('/api/window/minimize', { method: 'POST' });
+    });
+    requireElement('#closeBtn').addEventListener('click', () => {
+      window.xivtc.closeWindow();
+    });
   }
 
   console.log('[Login] xivtc is available');
@@ -122,18 +125,6 @@ async function init() {
   // Settings button
   const settingsBtn = requireElement('#settingsBtn');
   settingsBtn.addEventListener('click', handleOpenSettings);
-  
-  // Close button (Linux only)
-  const closeBtn = requireElement('#closeBtn');
-  if (platform === 'linux') {
-    closeBtn.style.display = 'flex';  // Show close button on Linux
-    closeBtn.addEventListener('click', () => {
-      console.log('[Login] Close button clicked');
-      window.xivtc.closeWindow();
-    });
-  } else {
-    closeBtn.style.display = 'none';  // Hide close button on other platforms
-  }
   
   // 監聽設定變更事件
   if (window.xivtc.events) {

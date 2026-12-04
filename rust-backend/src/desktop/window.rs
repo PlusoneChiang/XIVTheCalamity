@@ -97,10 +97,14 @@ pub(crate) fn run() {
                 .inner_size(910., 682.)
                 .center()
                 .resizable(false)
-                .maximizable(!cfg!(target_os = "macos"))
+                .maximizable(false)
                 .decorations(cfg!(target_os = "macos"))
                 .on_navigation(allowed_navigation)
                 .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            let builder = builder.transparent(true);
+            #[cfg(target_os = "windows")]
+            let builder = builder.shadow(false);
             #[cfg(target_os = "macos")]
             let builder = builder
                 .title_bar_style(tauri::TitleBarStyle::Overlay)

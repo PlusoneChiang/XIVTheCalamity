@@ -19,8 +19,11 @@
     <!-- Draggable Title Bar -->
     <div class="title-bar"></div>
     
-    <!-- Close Button (Linux only) -->
-    <button id="closeBtn" class="close-btn" title="Close" data-i18n-attr="title:button.close" style="display: none;">✕</button>
+    <div class="window-controls">
+        <button id="minimizeBtn" type="button" title="最小化" data-i18n-attr="title:button.minimize"><span aria-hidden="true">−</span></button>
+        <button id="maximizeBtn" type="button" title="最大化" data-i18n-attr="title:button.maximize" disabled><span aria-hidden="true">□</span></button>
+        <button id="closeBtn" type="button" title="關閉" data-i18n-attr="title:button.close"><span aria-hidden="true">✕</span></button>
+    </div>
     
     <!-- Settings Button -->
     <button id="settingsBtn" class="test-progress-btn" title="Settings" data-i18n-attr="title:button.settings" data-i18n="button.settings">設定</button>

@@ -28,6 +28,8 @@ Apple Silicon macOS 也可從儲存庫根目錄執行：
 
 `cargo test --manifest-path rust-backend/Cargo.toml --no-default-features` 驗證純 Rust 核心。桌面建置另外需要 Tauri 各平台的 WebView 與系統開發套件。
 
+Windows x64 可從儲存庫根目錄執行 `powershell ./scripts/build-windows.ps1`，建置 `Release/win-x64-rust/XIVTheCalamity.exe`。只需建置時加上 `-BuildOnly`。
+
 Rust 版預設使用現有的 `XIVTheCalamity` 資料目錄，macOS 位於 `~/Library/Application Support/XIVTheCalamity`。切換版本時先關閉另一個啟動器，避免同時寫入設定或更新檔。需要並行比對時，可透過 `XIVTC_RUST_DATA_DIR` 指定獨立的絕對路徑，並選擇個別的遊戲副本。
 
 Rust 專案目前位於實驗分支。台服 reCAPTCHA 登入、遊戲啟動與 Dalamud 的 EntryPoint／傳統注入仍需要各平台實機驗證。啟動器的後端日誌依本機日期寫入資料目錄下的 `logs/backend-YYYYMMDD.log`。

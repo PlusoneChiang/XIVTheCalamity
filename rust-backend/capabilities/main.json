@@ -1,12 +1,6 @@
 {
   "identifier": "main",
-  "description": "登入視窗與同來源設定頁使用的桌面命令。",
+  "description": "本機登入視窗與同來源設定頁使用的桌面命令。",
   "windows": ["main"],
-  "remote": {
-    "urls": [
-      "https://user.ffxiv.com.tw/login.html",
-      "https://user.ffxiv.com.tw/settings.html"
-    ]
-  },
   "permissions": ["allow-dispatch"]
 }

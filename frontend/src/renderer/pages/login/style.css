@@ -15,6 +15,7 @@ body.dev-mode .grecaptcha-badge {
 
 html {
     overflow: hidden;
+    --launcher-card-radius: 16px;
 }
 
 /* Draggable Title Bar */
@@ -84,51 +85,59 @@ html {
     border-color: rgba(255, 255, 255, 0.1);
 }
 
-/* Close Button (Linux only) */
-.close-btn {
-    position: absolute;
-    top: 6px;
+.window-controls {
+    display: none;
+}
+
+.frameless-window {
+    clip-path: inset(0 round var(--launcher-card-radius));
+}
+
+.frameless-window .title-bar {
+    left: 114px;
+    right: 114px;
+}
+
+.frameless-window .test-progress-btn {
     left: 10px;
+    right: auto;
+}
+
+.frameless-window .window-controls {
+    position: fixed;
+    top: 6px;
+    right: 10px;
+    z-index: 10002;
+    display: flex;
+    gap: 4px;
     -webkit-app-region: no-drag;
+}
+
+.window-controls button {
+    display: grid;
+    place-items: center;
     width: 30px;
     height: 30px;
     padding: 0;
-    margin: 0;
-    font-size: 16px;
-    font-weight: 400;
-    line-height: 28px;
-    background: rgba(220, 38, 38, 0.15);  /* 红色透明背景 - 玻璃质感 */
-    color: rgba(255, 255, 255, 0.95);
-    border: 1px solid rgba(255, 255, 255, 0.3);  /* 白色边框 - 玻璃边缘 */
-    border-radius: 15px;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    box-shadow: 
-        0 4px 16px rgba(0, 0, 0, 0.3),
-        inset 0 1px 1px rgba(255, 255, 255, 0.15);
-    z-index: 3;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    pointer-events: auto;
+    border: 1px solid var(--color-btn-secondary-border);
+    border-radius: 8px;
+    background: var(--color-btn-secondary-bg);
+    color: var(--color-text);
+    font: 500 15px/1 system-ui, sans-serif;
 }
 
-.close-btn:hover {
-    background: rgba(239, 68, 68, 0.3);  /* hover 时更亮的红色 */
-    color: rgba(255, 255, 255, 1);
-    border: 1px solid rgba(255, 255, 255, 0.5);  /* 白色边框更明显 */
-    box-shadow: 
-        0 6px 16px rgba(220, 38, 38, 0.3),
-        inset 0 1px 1px rgba(255, 255, 255, 0.3);
-    transform: scale(1.05);
+.window-controls button:hover:not(:disabled) {
+    background: var(--color-btn-secondary-border);
 }
 
-.close-btn:active {
-    background: rgba(185, 28, 28, 0.25);  /* 按下时深红色 */
-    border: 1px solid rgba(255, 255, 255, 0.4);
-    transform: scale(0.95);
+.window-controls #closeBtn:hover {
+    background: #c42b36;
+    color: #fff;
+}
+
+.window-controls button:disabled {
+    opacity: 0.4;
+    cursor: default;
 }
 
 /* Title Bar Info Card */
@@ -164,6 +173,11 @@ html {
 .title-bar-card.progress-mode {
     width: 80%;
     min-width: 80%;
+}
+
+.frameless-window .title-bar-card.progress-mode {
+    width: min(80%, calc(100% - 228px));
+    min-width: 0;
 }
 
 .title-bar-card span {
@@ -305,7 +319,7 @@ body {
     height: 630px;
     padding: 2rem;
     background: rgba(191, 191, 191, 0.15);
-    border-radius: 16px;
+    border-radius: var(--launcher-card-radius);
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
     backdrop-filter: blur(24px);
     -webkit-backdrop-filter: blur(24px);

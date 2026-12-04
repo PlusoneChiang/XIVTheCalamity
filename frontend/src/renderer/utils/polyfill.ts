@@ -115,7 +115,7 @@ function installBridge() {
       if (res.success && res.data) {
         return res.data;
       }
-      return { success: false, canceled: true };
+      return { success: false, canceled: false };
     },
     openExternal: async (url: string) => {
       const res = await apiCall('/api/shell/open-external', 'POST', { url });

@@ -206,9 +206,14 @@ XIVTheCalamity/
 ```
 
 #### Windows
+
+Windows 的本機開發腳本會建置 Rust／Tauri 版。請安裝 Node.js 20+、Rust、MSVC C++ Build Tools、Windows SDK 與 WebView2 Runtime，並執行 `rustup target add x86_64-pc-windows-msvc`。
+
 ```powershell
 powershell ./scripts/build-windows.ps1
 ```
+
+執行檔位於 `Release/win-x64-rust/XIVTheCalamity.exe`。加上 `-BuildOnly` 可跳過啟動詢問。
 
 ---
 
