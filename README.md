@@ -192,8 +192,8 @@ XIVTheCalamity/
 
 ### 開發需求
 - Node.js 20+
-- Rust 工具鏈（macOS／Windows 開發版）
-- .NET 10 SDK（Linux 開發腳本）
+- Rust 工具鏈（macOS／Windows／Linux 開發版）
+- WebKitGTK 4.1 開發套件（Linux）
 
 ### 快速建置開發版
 
@@ -212,6 +212,8 @@ XIVTheCalamity/
 ./scripts/build-linux.sh
 ```
 
+預設打包 x86_64 AppImage，輸出到 `Release/linux-x64/`。互動式終端機會詢問是否啟動 AppImage。加上 `--build-only` 可跳過啟動詢問，使用 `--native` 可只建置原生執行檔，輸出到同一目錄。
+
 #### Windows
 
 Windows 的本機開發腳本會建置 Rust／Tauri 版。請安裝 Node.js 20+、Rust、MSVC C++ Build Tools、Windows SDK 與 WebView2 Runtime，並執行 `rustup target add x86_64-pc-windows-msvc`。
@@ -220,7 +222,7 @@ Windows 的本機開發腳本會建置 Rust／Tauri 版。請安裝 Node.js 20+�
 powershell ./scripts/build-windows.ps1
 ```
 
-執行檔位於 `Release/win-x64-rust/XIVTheCalamity.exe`。加上 `-BuildOnly` 可跳過啟動詢問。
+執行檔位於 `Release/win-x64/XIVTheCalamity.exe`。加上 `-BuildOnly` 可跳過啟動詢問。
 
 ---
 

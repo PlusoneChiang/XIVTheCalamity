@@ -19,7 +19,7 @@ pub(in crate::platform) fn install_runtime(
     cancelled: &AtomicBool,
     emit: &mut dyn FnMut(&str, Value),
 ) -> Result<bool> {
-    const PROTON: &str = "GE-Proton11-7";
+    const PROTON: &str = "GE-Proton11-16";
     let root = data_dir.join("proton");
     let version_path = root.join("version.txt");
     let current = root.join("current");

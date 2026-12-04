@@ -192,6 +192,9 @@ fn sanitize_environment(command: &mut Command) {
         "QT_QPA_PLATFORM",
         "APPDIR",
         "APPIMAGE",
+        // AppImage 的 Python 路徑會讓使用系統 Python 的 umu 讀不到標準函式庫。
+        "PYTHONHOME",
+        "PYTHONPATH",
         "ARGV0",
         "GSETTINGS_SCHEMA_DIR",
         "OWD",
