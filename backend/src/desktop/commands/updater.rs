@@ -3,9 +3,19 @@ use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 use tauri::{Manager, WebviewWindow};
 use tauri_plugin_updater::UpdaterExt;
-use xivthecalamity::game::process::ffxiv_pid;
+use xivthecalamity::{config, game::process::ffxiv_pid};
 
 use super::{Desktop, UpdateGuard, ok, unsupported};
+
+fn update_endpoint<'a>(
+    stable: Option<&'a str>,
+    preview: Option<&'a str>,
+    enable_pre_release: bool,
+) -> Option<&'a str> {
+    preview
+        .filter(|url| enable_pre_release && !url.is_empty())
+        .or_else(|| stable.filter(|url| !url.is_empty()))
+}
 
 pub(super) fn dispatch(
     state: &Desktop,
@@ -16,10 +26,13 @@ pub(super) fn dispatch(
     let response = match (method, path) {
         ("GET", "/api/update/check") => {
             let mut pending = state.launcher_update.lock().unwrap();
-            if pending.is_none()
-                && let (Some(endpoint), Some(pubkey)) = (
-                    option_env!("XIVTC_RUST_UPDATE_ENDPOINT").filter(|value| !value.is_empty()),
-                    option_env!("XIVTC_RUST_UPDATE_PUBKEY").filter(|value| !value.is_empty()),
+            *pending = None;
+            if let Some(pubkey) =
+                option_env!("XIVTC_RUST_UPDATE_PUBKEY").filter(|value| !value.is_empty())
+                && let Some(endpoint) = update_endpoint(
+                    option_env!("XIVTC_RUST_UPDATE_ENDPOINT"),
+                    option_env!("XIVTC_RUST_UPDATE_PRE_RELEASE_ENDPOINT"),
+                    config::global(&state.root)?["enablePreRelease"].as_bool() == Some(true),
                 )
             {
                 let updater = window
@@ -80,4 +93,20 @@ pub(super) fn dispatch(
         _ => return Ok(unsupported(method, path)),
     };
     Ok((200, response))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::update_endpoint;
+
+    #[test]
+    fn update_channel_follows_the_saved_preference() {
+        let stable = Some("https://example.invalid/release.json");
+        let preview = Some("https://example.invalid/pre-release.json");
+
+        assert_eq!(update_endpoint(stable, preview, true), preview);
+        assert_eq!(update_endpoint(stable, preview, false), stable);
+        assert_eq!(update_endpoint(stable, Some(""), true), stable);
+        assert_eq!(update_endpoint(None, preview, false), None);
+    }
 }

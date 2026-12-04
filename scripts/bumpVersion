@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -ne 1 ] || [ -z "$1" ]; then
+    printf '請提供版本號。用法：%s <版本號>\n' "${0##*/}" >&2
+    exit 2
+fi
+
+script_dir=$(CDPATH= cd "$(dirname "$0")" && pwd)
+exec node "$script_dir/release-feeds.mjs" bump "$1"
