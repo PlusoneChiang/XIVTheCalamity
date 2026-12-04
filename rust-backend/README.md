@@ -22,4 +22,8 @@ Apple Silicon macOS 也可從儲存庫根目錄執行：
 
 Rust 版預設使用現有的 `XIVTheCalamity` 資料目錄，macOS 位於 `~/Library/Application Support/XIVTheCalamity`。切換版本時先關閉另一個啟動器，避免同時寫入設定或更新檔。需要並行比對時，可透過 `XIVTC_RUST_DATA_DIR` 指定獨立的絕對路徑，並選擇個別的遊戲副本。
 
-Rust 專案目前位於實驗分支。台服 reCAPTCHA 登入、遊戲啟動與 Dalamud 仍需要各平台實機驗證。Dalamud 使用 EntryPoint，傳統注入模式仍待移植。現行正式版的發版流程繼續使用 C#，Rust 版獨立自動更新仍待接上簽署的發布產物。
+Rust 專案目前位於實驗分支。台服 reCAPTCHA 登入、遊戲啟動與 Dalamud 的 EntryPoint／傳統注入仍需要各平台實機驗證。啟動器的後端日誌依本機日期寫入資料目錄下的 `logs/backend-YYYYMMDD.log`。
+
+GitHub Actions 的「Rust 桌面版封裝」可手動產生 macOS DMG、Linux AppImage 和 Windows NSIS 安裝程式。現行正式版與預先發布流程使用 C#。
+
+啟用 Rust 版的更新檢查時，將 `XIVTC_RUST_UPDATE_ENDPOINT` 與 `XIVTC_RUST_UPDATE_PUBKEY` 設為封裝時的儲存庫變數，並把對應的私鑰與密碼存為 `TAURI_SIGNING_PRIVATE_KEY` 和 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets。將簽署後的套件及 Tauri 更新資訊 JSON 部署到該端點所使用的位置。沒有設定更新端點和公鑰的本機版本會回報沒有可用的更新。

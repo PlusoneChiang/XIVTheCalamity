@@ -325,6 +325,9 @@ fn assets_manifest(client: &Client) -> Result<AssetManifest> {
 
 pub fn status(client: &Client, user_data: &Path, pre_release: bool) -> Value {
     let paths = Paths::new(user_data);
+    if let Ok(_guard) = INSTALL_LOCK.try_lock() {
+        maintain_legacy(user_data, &paths, &AtomicBool::new(false));
+    }
     let local = paths.local_version(pre_release);
     let local_version = local
         .as_ref()
@@ -380,6 +383,7 @@ pub fn install(
     fs::create_dir_all(user_data)?;
     let root = user_data.canonicalize()?;
     let paths = Paths::new(&root);
+    maintain_legacy(&root, &paths, cancelled);
     paths.ensure(&root, &config::active(&root)?)?;
     progress(&mut emit, 0, "檢查 Dalamud 版本", 0, 0, false);
     check_cancelled(cancelled)?;
@@ -434,7 +438,122 @@ pub fn install(
     }
     let manifest = assets_manifest(client)?;
     install_assets(client, &paths, &manifest, cancelled, &mut emit)?;
+    let assets_version = paths.assets_version();
+    if assets_version > 0 {
+        cleanup_directories(&paths.assets, |name, _| {
+            name.parse::<u64>()
+                .is_ok_and(|version| version != assets_version)
+        });
+    }
     progress(&mut emit, 7, "Dalamud 更新完成", 1, 1, true);
+    Ok(())
+}
+
+fn maintain_legacy(root: &Path, paths: &Paths, cancelled: &AtomicBool) {
+    if cancelled.load(Ordering::Acquire) {
+        return;
+    }
+    let profiles = root.join("profiles");
+    for parent in std::iter::once(root.to_path_buf()).chain(
+        checked_path(root, Path::new("profiles"))
+            .and_then(|_| Ok(fs::read_dir(profiles)?))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+            .map(|entry| entry.path()),
+    ) {
+        if let Err(error) = migrate_legacy(&parent, cancelled) {
+            eprintln!("Dalamud 舊目錄遷移失敗：{error}");
+        }
+    }
+    if checked_path(root, Path::new("dalamud/hooks")).is_ok()
+        && [false, true].iter().any(|&preview| {
+            paths
+                .channel(preview)
+                .join("Dalamud.Injector.exe")
+                .is_file()
+        })
+    {
+        let legacy =
+            regex::Regex::new(r"^v?\d+\.\d+\.\d+\.\d+-tc\.[1-9]\d*(?:-rc\.[1-9]\d*)?$").unwrap();
+        cleanup_directories(&paths.hooks, |name, path| {
+            legacy.is_match(name) && path.join("version.json").is_file()
+        });
+    }
+}
+
+fn cleanup_directories(root: &Path, remove: impl Fn(&str, &Path) -> bool) {
+    if !fs::symlink_metadata(root).is_ok_and(|entry| entry.is_dir()) {
+        return;
+    }
+    for entry in fs::read_dir(root).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if entry.file_type().is_ok_and(|kind| kind.is_dir())
+            && entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| remove(name, &path))
+            && let Err(error) = fs::remove_dir_all(&path)
+        {
+            eprintln!("無法清理舊版 Dalamud 目錄：{error}");
+        }
+    }
+}
+
+fn migrate_legacy(parent: &Path, cancelled: &AtomicBool) -> Result<()> {
+    let Some(legacy) = fs::read_dir(parent)?
+        .filter_map(|entry| entry.ok())
+        .find(|entry| {
+            entry.file_name() == "Dalamud" && entry.file_type().is_ok_and(|kind| kind.is_dir())
+        })
+    else {
+        return Ok(());
+    };
+    let staged = TempDir::new_in(parent)?;
+    let output = staged.path().join("dalamud");
+    fs::create_dir(&output)?;
+    for entry in fs::read_dir(legacy.path())? {
+        check_cancelled(cancelled)?;
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            let name = entry.file_name();
+            let name = name.to_str().context("Dalamud 目錄名稱格式無效")?;
+            let mut chars = name.chars();
+            let mut target_name: String = chars
+                .next()
+                .into_iter()
+                .flat_map(char::to_lowercase)
+                .collect();
+            target_name.push_str(chars.as_str());
+            if name.eq_ignore_ascii_case("Plugins") {
+                target_name = "installedPlugins".into();
+            }
+            copy_tree(&entry.path(), &output.join(target_name), cancelled)?;
+        } else {
+            ensure!(kind.is_file(), "Dalamud 舊目錄包含不支援的檔案類型");
+            fs::copy(entry.path(), output.join(entry.file_name()))?;
+        }
+    }
+    let backup = staged.path().join("previous");
+    let destination = parent.join("dalamud");
+    fs::rename(legacy.path(), &backup)?;
+    let published = if destination.exists() {
+        Err(anyhow::anyhow!("已有新的 dalamud 目錄，保留兩份資料"))
+    } else {
+        fs::rename(output, destination).context("無法移入新的 Dalamud 目錄")
+    };
+    if let Err(error) = published {
+        if let Err(restore) = fs::rename(backup, legacy.path()) {
+            let saved = staged.keep();
+            bail!(
+                "Dalamud 遷移失敗：{error}。無法還原：{restore}。備份位於 {}",
+                saved.display()
+            );
+        }
+        return Err(error);
+    }
     Ok(())
 }
 
@@ -815,6 +934,33 @@ fn replace_directory(source: &Path, destination: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn migrates_legacy_plugin_data_with_its_nested_names() {
+        let root = TempDir::new().unwrap();
+        let plugin = root.path().join("Dalamud/Plugins/Example");
+        fs::create_dir_all(&plugin).unwrap();
+        fs::write(plugin.join("Data.json"), "{}").unwrap();
+        migrate_legacy(root.path(), &AtomicBool::new(false)).unwrap();
+        assert_eq!(
+            fs::read_to_string(
+                root.path()
+                    .join("dalamud/installedPlugins/Example/Data.json")
+            )
+            .unwrap(),
+            "{}"
+        );
+        migrate_legacy(root.path(), &AtomicBool::new(false)).unwrap();
+        assert_eq!(
+            fs::read_dir(root.path())
+                .unwrap()
+                .next()
+                .unwrap()
+                .unwrap()
+                .file_name(),
+            "dalamud"
+        );
+    }
 
     #[test]
     fn release_manifest_checks_runtime_and_digest_target() {

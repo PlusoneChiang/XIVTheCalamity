@@ -8,15 +8,17 @@ use serde_json::{Value, json};
 use std::{
     collections::HashMap,
     fs,
+    io::Write,
     path::{Path, PathBuf},
     process::{Child, Command},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tauri::{Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, ipc::Channel};
+use tauri_plugin_updater::{Update, UpdaterExt};
 use xivthecalamity::{config, dalamud, discord, game, news, update};
 
 #[derive(Deserialize)]
@@ -38,12 +40,14 @@ struct Desktop {
     root: PathBuf,
     http: Client,
     child: Mutex<Option<Child>>,
+    external_game_pid: AtomicU32,
     subscribers: Mutex<HashMap<Key, Channel<Value>>>,
     pending: Mutex<HashMap<Key, Arc<AtomicBool>>>,
     config_write: Mutex<()>,
     updating: AtomicBool,
     dalamud_updating: AtomicBool,
     environment_preparing: AtomicBool,
+    launcher_update: Mutex<Option<(Update, Option<Vec<u8>>)>>,
 }
 
 impl Desktop {
@@ -55,12 +59,14 @@ impl Desktop {
                 .connect_timeout(Duration::from_secs(20))
                 .build()?,
             child: Mutex::new(None),
+            external_game_pid: AtomicU32::new(0),
             subscribers: Mutex::new(HashMap::new()),
             pending: Mutex::new(HashMap::new()),
             config_write: Mutex::new(()),
             updating: AtomicBool::new(false),
             dalamud_updating: AtomicBool::new(false),
             environment_preparing: AtomicBool::new(false),
+            launcher_update: Mutex::new(None),
         })
     }
 
@@ -72,6 +78,50 @@ impl Desktop {
 
     fn current_config(&self) -> Result<Value> {
         config::load(&self.root, &config::active(&self.root)?)
+    }
+
+    fn write_log(&self, level: &str, message: &str) -> std::io::Result<()> {
+        let now = chrono::Local::now();
+        let logs = self.root.join("logs");
+        fs::create_dir_all(&logs)?;
+        let path = logs.join(format!("backend-{}.log", now.format("%Y%m%d")));
+        let new_day = !path.is_file();
+        let mut log = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)?;
+        let line = format!("{} [{level}] [Rust] {message}\n", now.to_rfc3339());
+        log.write_all(line.as_bytes())?;
+        if new_day {
+            self.prune_logs()?;
+        }
+        Ok(())
+    }
+
+    fn prune_logs(&self) -> std::io::Result<()> {
+        let directory = self.root.join("logs");
+        fs::create_dir_all(&directory)?;
+        let mut daily = Vec::new();
+        for entry in fs::read_dir(directory)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            if entry.file_type()?.is_file()
+                && name
+                    .to_str()
+                    .and_then(|name| name.strip_prefix("backend-"))
+                    .and_then(|name| name.strip_suffix(".log"))
+                    .is_some_and(|date| {
+                        date.len() == 8 && date.bytes().all(|byte| byte.is_ascii_digit())
+                    })
+            {
+                daily.push(entry.path());
+            }
+        }
+        daily.sort_unstable();
+        for path in daily.iter().rev().skip(30) {
+            fs::remove_file(path)?;
+        }
+        Ok(())
     }
 }
 
@@ -169,6 +219,10 @@ fn open(target: &str) -> Result<()> {
 }
 
 fn ffxiv_pid() -> Option<u32> {
+    find_ffxiv_pid(0)
+}
+
+fn find_ffxiv_pid(expected: u32) -> Option<u32> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
     let mut system = System::new();
     system.refresh_processes_specifics(
@@ -176,17 +230,24 @@ fn ffxiv_pid() -> Option<u32> {
         true,
         ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always),
     );
-    system.processes().iter().find_map(|(pid, process)| {
-        let game_name = |value: &std::ffi::OsStr| {
-            let value = value.to_string_lossy();
-            value.rsplit(['/', '\\']).next().is_some_and(|name| {
-                name.eq_ignore_ascii_case("ffxiv_dx11.exe")
-                    || name.eq_ignore_ascii_case("ffxiv_dx11")
-            })
-        };
-        (game_name(process.name()) || process.cmd().iter().take(3).any(|arg| game_name(arg)))
-            .then(|| pid.as_u32())
-    })
+    system
+        .processes()
+        .iter()
+        .filter_map(|(pid, process)| {
+            if expected != 0 && expected != pid.as_u32() {
+                return None;
+            }
+            let game_name = |value: &std::ffi::OsStr| {
+                let value = value.to_string_lossy();
+                value.rsplit(['/', '\\']).next().is_some_and(|name| {
+                    name.eq_ignore_ascii_case("ffxiv_dx11.exe")
+                        || name.eq_ignore_ascii_case("ffxiv_dx11")
+                })
+            };
+            (game_name(process.name()) || process.cmd().iter().take(3).any(|arg| game_name(arg)))
+                .then(|| pid.as_u32())
+        })
+        .max()
 }
 
 fn dispatch_route(
@@ -312,30 +373,40 @@ fn dispatch_route(
             ok(json!({"path":config::profile_dir(root,&profile()?)?.join("config.json")}))
         }
         ("PUT", "/api/config/global") => {
-            anyhow::ensure!(body.is_object(), "全域設定格式無效");
-            let game = body["gamePath"].as_str().context("遊戲目錄格式無效")?;
-            anyhow::ensure!(
-                game.is_empty() || Path::new(game).is_absolute(),
-                "遊戲目錄必須是絕對路徑"
-            );
+            let valid = body.as_object().is_some_and(|fields| {
+                fields.iter().all(|(field, value)| match field.as_str() {
+                    "gamePath" => value.is_string(),
+                    "developmentMode" | "enablePreRelease" | "showDalamudTab" => value.is_boolean(),
+                    _ => false,
+                })
+            }) && body["gamePath"]
+                .as_str()
+                .is_some_and(|game| game.is_empty() || Path::new(game).is_absolute());
+            if !valid {
+                return Ok((
+                    400,
+                    json!({"success":false,"error":{"code":"CONFIG_INVALID","message":"全域設定欄位無效，遊戲目錄必須為空或絕對路徑"}}),
+                ));
+            }
             let _guard = state.config_write.lock().unwrap();
             config::write(&root.join("global.json"), body)?;
             state.broadcast("config-updated", state.current_config()?);
             ok(body.clone())
         }
         ("PUT" | "PATCH", "/api/config") => {
-            anyhow::ensure!(body.is_object(), "設定格式無效");
+            let patch = method == "PATCH";
+            let update = match config::validate_profile_update(body, patch) {
+                Ok(update) => update,
+                Err(error) => {
+                    return Ok((
+                        400,
+                        json!({"success":false,"error":{"code":"CONFIG_INVALID","message":error.to_string()}}),
+                    ));
+                }
+            };
             let _guard = state.config_write.lock().unwrap();
             let name = profile()?;
-            let file = config::profile_dir(root, &name)?.join("config.json");
-            let mut value = if method == "PATCH" {
-                config::read(&file)?.unwrap_or_else(|| json!({}))
-            } else {
-                json!({})
-            };
-            config::merge(&mut value, body.clone());
-            config::write(&file, &value)?;
-            let value = config::load(root, &name)?;
+            let value = config::save_profile_update(root, &name, update, patch)?;
             if name == config::active(root)? {
                 state.broadcast("config-updated", value.clone());
             }
@@ -447,13 +518,68 @@ fn dispatch_route(
         ("GET", "/api/update/version") => {
             ok(update::versions(game_path(&state.current_config()?)?)?)
         }
-        ("GET", "/api/update/check") => ok(json!({"updateAvailable":false})),
-        ("POST", "/api/update/download" | "/api/update/install") => {
-            return Ok((
-                409,
-                json!({"success":false,"error":{"code":"RUST_UPDATE_UNAVAILABLE",
-                "message":"目前沒有可供此 Rust 版本安裝的發布套件"}}),
-            ));
+        ("GET", "/api/update/check") => {
+            let mut pending = state.launcher_update.lock().unwrap();
+            if pending.is_none()
+                && let (Some(endpoint), Some(pubkey)) = (
+                    option_env!("XIVTC_RUST_UPDATE_ENDPOINT").filter(|value| !value.is_empty()),
+                    option_env!("XIVTC_RUST_UPDATE_PUBKEY").filter(|value| !value.is_empty()),
+                )
+            {
+                let updater = window
+                    .updater_builder()
+                    .endpoints(vec![endpoint.parse()?])?
+                    .pubkey(pubkey)
+                    .timeout(Duration::from_secs(30))
+                    .build()?;
+                *pending =
+                    tauri::async_runtime::block_on(updater.check())?.map(|update| (update, None));
+            }
+            ok(match pending.as_ref() {
+                Some((update, _)) => {
+                    json!({"updateAvailable":true,"version":update.version,"releaseNotes":update.body})
+                }
+                None => json!({"updateAvailable":false}),
+            })
+        }
+        ("POST", "/api/update/download") => {
+            let mut pending = state.launcher_update.lock().unwrap();
+            let (update, bytes) = pending.as_mut().context("請先檢查啟動器更新。")?;
+            if bytes.is_none() {
+                let started = Instant::now();
+                let mut received = 0u64;
+                *bytes = Some(tauri::async_runtime::block_on(update.download(|chunk, total| {
+                    received += chunk as u64;
+                    let percent = total.filter(|total| *total > 0)
+                        .map_or(0., |total| (received as f64 / total as f64 * 100.).min(99.));
+                    state.broadcast("app-update:download-progress", json!({
+                        "percent":percent,"bytesPerSecond":received as f64 / started.elapsed().as_secs_f64().max(0.001)
+                    }));
+                }, || {}))?);
+            }
+            state.broadcast(
+                "app-update:download-progress",
+                json!({"percent":100,"bytesPerSecond":0}),
+            );
+            ok(Value::Null)
+        }
+        ("POST", "/api/update/install") => {
+            let pending = state.launcher_update.lock().unwrap();
+            let (update, bytes) = pending.as_ref().context("請先檢查啟動器更新。")?;
+            let bytes = bytes.as_ref().context("請先下載啟動器更新。")?;
+            let mut child = state.child.lock().unwrap();
+            if let Some(existing) = child.as_mut() {
+                anyhow::ensure!(existing.try_wait()?.is_some(), "請先關閉執行中的 FFXIV");
+            }
+            anyhow::ensure!(ffxiv_pid().is_none(), "請先關閉執行中的 FFXIV");
+            let _guard = UpdateGuard::claim(&state.updating, "遊戲更新正在執行")?;
+            update.install(bytes)?;
+            let app = window.app_handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(200));
+                app.restart();
+            });
+            ok(Value::Null)
         }
         ("GET", "/api/update/install") => {
             anyhow::ensure!(message.kind == "stream", "遊戲更新需要進度通道");
@@ -501,7 +627,46 @@ fn dispatch_route(
             {
                 let _ = discord::refresh_ipc_path(root);
             }
-            let launched = game::launch(game_path(&config)?, root, &launch_config, &request)?;
+            let mut launched = game::launch(game_path(&config)?, root, &launch_config, &request)?;
+            *child = None;
+            state.external_game_pid.store(0, Ordering::Release);
+            let entrypoint = launch_config["dalamud"]["enabled"].as_bool() == Some(true)
+                && launch_config["dalamud"]["useEntryPoint"]
+                    .as_bool()
+                    .unwrap_or(true);
+            if entrypoint && cfg!(any(target_os = "macos", target_os = "windows")) {
+                let deadline = Instant::now() + Duration::from_secs(30);
+                let mut status = launched.try_wait()?;
+                while status.is_none()
+                    && Instant::now() < deadline
+                    && !cancel.load(Ordering::Acquire)
+                {
+                    std::thread::sleep(Duration::from_millis(100));
+                    status = launched.try_wait()?;
+                }
+                if status.is_none() {
+                    std::thread::spawn(move || {
+                        let _ = launched.wait();
+                    });
+                }
+                anyhow::ensure!(!cancel.load(Ordering::Acquire), "已取消等待 Dalamud 啟動");
+                if cfg!(windows) {
+                    anyhow::ensure!(
+                        status.is_some_and(|status| status.success()),
+                        "Dalamud Injector 啟動失敗或逾時"
+                    );
+                }
+                for _ in 0..10 {
+                    anyhow::ensure!(!cancel.load(Ordering::Acquire), "已取消等待遊戲程序");
+                    if let Some(pid) = ffxiv_pid() {
+                        state.external_game_pid.store(pid, Ordering::Release);
+                        return Ok((200, ok(json!({"processId":pid}))));
+                    }
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+                anyhow::ensure!(!cfg!(windows), "找不到 Dalamud 啟動的遊戲程序");
+                return Ok((200, ok(json!({"processId":0}))));
+            }
             let pid = launched.id();
             *child = Some(launched);
             ok(json!({"processId":pid}))
@@ -513,11 +678,13 @@ fn dispatch_route(
             } else {
                 None
             };
-            let process = tracked.or_else(ffxiv_pid);
+            let expected = state.external_game_pid.load(Ordering::Acquire);
+            let process = tracked.or_else(|| find_ffxiv_pid(expected));
             ok(json!({"isRunning":process.is_some(),"processId":process}))
         }
         ("GET", "/api/game/wait-exit") => {
             let mut exit = None;
+            let expected = state.external_game_pid.load(Ordering::Acquire);
             loop {
                 anyhow::ensure!(!cancel.load(Ordering::Acquire), "已取消等待遊戲結束");
                 let has_child = {
@@ -530,7 +697,15 @@ fn dispatch_route(
                     }
                     child.is_some()
                 };
-                if !has_child && ffxiv_pid().is_none() {
+                if !has_child && find_ffxiv_pid(expected).is_none() {
+                    if expected != 0 {
+                        let _ = state.external_game_pid.compare_exchange(
+                            expected,
+                            0,
+                            Ordering::AcqRel,
+                            Ordering::Relaxed,
+                        );
+                    }
                     break ok(json!({"exitCode":exit.unwrap_or(0)}));
                 }
                 std::thread::sleep(Duration::from_millis(400));
@@ -620,6 +795,9 @@ async fn dispatch(
                         let (status,code,description) = error.downcast_ref::<game::LoginError>()
                             .map(|e| (e.status,e.code.to_owned(),e.message.clone()))
                             .unwrap_or_else(|| (500,"INTERNAL_ERROR".into(),error.to_string()));
+                        if status >= 500 {
+                            let _ = state.write_log("ERR", "桌面 IPC 命令執行失敗");
+                        }
                         (status,json!({"success":false,"message":description,"error":{"code":code,"message":description}}))
                     }
                 };
@@ -633,6 +811,7 @@ async fn dispatch(
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol("xivtc", |context, request| {
             use tauri::http::{Response, StatusCode, header};
             if let Ok(url) = reqwest::Url::parse(&request.uri().to_string())
@@ -658,6 +837,17 @@ pub fn run() {
         .setup(|app| {
             let state = Arc::new(Desktop::new()?);
             fs::create_dir_all(&state.root)?;
+            if state
+                .current_config()
+                .is_ok_and(|config| config["launcher"]["developmentMode"].as_bool() == Some(true))
+                && let Err(error) =
+                    state.write_log("INF", concat!("啟動器版本 ", env!("CARGO_PKG_VERSION")))
+            {
+                eprintln!("無法寫入後端日誌：{error}");
+            }
+            if let Err(error) = state.prune_logs() {
+                eprintln!("無法清理舊版後端日誌：{error}");
+            }
             app.manage(state);
             let os = if cfg!(target_os = "macos") {
                 "darwin"

@@ -1,0 +1,64 @@
+name: Rust 桌面版封裝
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            bundles: dmg
+          - runner: ubuntu-22.04
+            bundles: appimage
+          - runner: windows-2022
+            bundles: nsis
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: 安裝 Linux 封裝相依套件
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: 安裝前端相依套件
+        run: npm --prefix frontend ci
+      - name: 封裝桌面程式
+        working-directory: rust-backend
+        shell: bash
+        env:
+          XIVTC_RUST_UPDATE_ENDPOINT: ${{ vars.XIVTC_RUST_UPDATE_ENDPOINT }}
+          XIVTC_RUST_UPDATE_PUBKEY: ${{ vars.XIVTC_RUST_UPDATE_PUBKEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          BUNDLES: ${{ matrix.bundles }}
+        run: |
+          args=()
+          if [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
+            : "${XIVTC_RUST_UPDATE_ENDPOINT:?請設定更新資訊網址}"
+            : "${XIVTC_RUST_UPDATE_PUBKEY:?請設定更新簽章公鑰}"
+            config=$(node -p 'JSON.stringify({bundle:{createUpdaterArtifacts:true},plugins:{updater:{pubkey:process.env.XIVTC_RUST_UPDATE_PUBKEY}}})')
+            args+=(--config "$config")
+            if [[ "$BUNDLES" == dmg ]]; then BUNDLES=app,dmg; fi
+          else
+            unset XIVTC_RUST_UPDATE_ENDPOINT XIVTC_RUST_UPDATE_PUBKEY
+          fi
+          npm exec --yes --package=@tauri-apps/cli@2 -- tauri build --bundles "$BUNDLES" "${args[@]}" -- --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.bundles }}
+          path: |
+            rust-backend/target/release/bundle/dmg/*.dmg
+            rust-backend/target/release/bundle/macos/*.tar.gz*
+            rust-backend/target/release/bundle/appimage/*.AppImage
+            rust-backend/target/release/bundle/appimage/*.AppImage.sig
+            rust-backend/target/release/bundle/nsis/*.exe*
+          if-no-files-found: error

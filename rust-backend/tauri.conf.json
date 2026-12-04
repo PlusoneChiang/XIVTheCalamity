@@ -14,6 +14,11 @@
     "withGlobalTauri": true,
     "windows": []
   },
+  "plugins": {
+    "updater": {
+      "pubkey": ""
+    }
+  },
   "bundle": {
     "active": true,
     "icon": [

@@ -10,7 +10,7 @@ required-features = ["desktop"]
 
 [features]
 default = ["desktop"]
-desktop = ["dep:tauri", "dep:tauri-build", "dep:rfd", "dep:webview2-com", "dep:windows"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:rfd", "dep:webview2-com", "dep:windows", "dep:chrono", "dep:tauri-plugin-updater"]
 
 [dependencies]
 anyhow = "1"
@@ -29,10 +29,15 @@ tempfile = "3"
 sysinfo = { version = "0.36", default-features = false, features = ["system"] }
 tauri = { version = "2", features = ["custom-protocol"], optional = true }
 rfd = { version = "0.15", optional = true }
+chrono = { version = "0.4", default-features = false, features = ["clock"], optional = true }
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls"], optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = { version = "0.39.1", optional = true }
 windows = { version = "0.62.2", features = ["Win32_System_Com", "Win32_UI_Shell"], optional = true }
 
 [build-dependencies]
-tauri-build = { version = "2", optional = true }
+tauri-build = { version = "2", optional = true , features = [] }

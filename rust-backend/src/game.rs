@@ -17,21 +17,47 @@ use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 
 #[cfg(target_os = "macos")]
-fn effective_path(path: &Path) -> PathBuf {
-    let real = std::env::var_os("XIV_REAL_HOME").or_else(|| std::env::var_os("HOME"));
-    let alias = std::env::var_os("XIV_HOME_ALIAS").map(PathBuf::from);
-    if let (Some(real), Some(alias)) = (real, alias)
-        && alias.is_dir()
+pub fn prepare_home_alias(config: &Value) -> Result<Option<(PathBuf, PathBuf)>> {
+    if config["wine"]["useHomeAlias"].as_bool() != Some(true) {
+        return Ok(None);
+    }
+    let home = dirs::home_dir().context("找不到使用者家目錄。")?;
+    let alias = PathBuf::from(format!("/tmp/xivtc-home-{}", unsafe { libc::getuid() }));
+    match std::os::unix::fs::symlink(&home, &alias) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            ensure!(
+                fs::read_link(&alias).ok().as_ref() == Some(&home),
+                "Home Alias 路徑已被其他檔案或連結占用：{}",
+                alias.display()
+            );
+        }
+        Err(error) => return Err(error).context("無法建立 Home Alias。"),
+    }
+    Ok(Some((home, alias)))
+}
+
+#[cfg(target_os = "macos")]
+fn home_alias() -> Option<(PathBuf, PathBuf)> {
+    Some((
+        std::env::var_os("XIV_REAL_HOME")?.into(),
+        std::env::var_os("XIV_HOME_ALIAS")?.into(),
+    ))
+}
+
+#[cfg(target_os = "macos")]
+fn effective_path(path: &Path, _: &Value) -> Result<PathBuf> {
+    if let Some((real, alias)) = home_alias()
         && let Ok(relative) = path.strip_prefix(real)
     {
-        return alias.join(relative);
+        return Ok(alias.join(relative));
     }
-    path.to_path_buf()
+    Ok(path.to_path_buf())
 }
 
 #[cfg(not(target_os = "macos"))]
-fn effective_path(path: &Path) -> PathBuf {
-    path.to_path_buf()
+fn effective_path(path: &Path, _: &Value) -> Result<PathBuf> {
+    Ok(path.to_path_buf())
 }
 
 fn game_args(session: &str, config_dir: &Path, use_wine: bool) -> Result<Vec<OsString>> {
@@ -64,11 +90,11 @@ pub fn launch(game_path: &Path, data_dir: &Path, config: &Value, body: &Value) -
         .and_then(Value::as_str)
         .filter(|session| !session.is_empty())
         .context("缺少遊戲工作階段。")?;
-    let working_dir = effective_path(game_path).join("game");
+    let working_dir = effective_path(game_path, config)?.join("game");
     let exe = working_dir.join("ffxiv_dx11.exe");
     ensure!(exe.is_file(), "找不到遊戲執行檔 {}", exe.display());
 
-    let data_dir = effective_path(data_dir);
+    let data_dir = effective_path(data_dir, config)?;
     let profile = match config["activeProfile"].as_str() {
         Some(name) => name.to_owned(),
         None => crate::config::active(&data_dir)?,
@@ -77,8 +103,15 @@ pub fn launch(game_path: &Path, data_dir: &Path, config: &Value, body: &Value) -
     let user_dir = profile_dir.join("ffxivConfig");
     let args = game_args(session, &user_dir, !cfg!(windows))?;
 
-    let mut command = if config["dalamud"]["enabled"].as_bool().unwrap_or(false) {
-        dalamud::entrypoint(&data_dir, &profile_dir, &exe, args, config)?
+    let dalamud_enabled = config["dalamud"]["enabled"].as_bool().unwrap_or(false);
+    let entrypoint = config["dalamud"]["useEntryPoint"].as_bool().unwrap_or(true);
+    let mut command = if dalamud_enabled && entrypoint {
+        dalamud::command(
+            &data_dir,
+            &profile_dir,
+            dalamud::Mode::EntryPoint(&exe, args),
+            config,
+        )?
     } else {
         let mut direct = direct_command(&data_dir, config, &exe, args)?;
         direct.current_dir(working_dir);
@@ -99,7 +132,17 @@ pub fn launch(game_path: &Path, data_dir: &Path, config: &Value, body: &Value) -
             .stderr(std::process::Stdio::from(log));
     }
 
-    command.spawn().context("無法啟動遊戲。")
+    let child = command.spawn().context("無法啟動遊戲。")?;
+    if dalamud_enabled && !entrypoint {
+        let config = config.clone();
+        let id = child.id();
+        std::thread::spawn(move || {
+            if let Err(error) = dalamud::inject(&data_dir, &profile_dir, &config, id) {
+                eprintln!("Dalamud 注入失敗：{error}");
+            }
+        });
+    }
+    Ok(child)
 }
 
 fn direct_command(

@@ -81,13 +81,19 @@ pub fn switch(root: &Path, name: &str) -> Result<()> {
     write_bytes(&root.join("active_profile.txt"), name.as_bytes())
 }
 
+const MANAGED_PLUGIN_REPO_URL: &str = concat!(
+    "https://raw.githubusercontent.com/yanmucorp/PluginDistD17/refs/heads/main/pluginmaster.json;",
+    "https://raw.githubusercontent.com/cycleapple/DalamudPlugins-TW/main/repo.json;",
+    "https://raw.githubusercontent.com/cycleapple/DalamudPlugins-TW-API13-Extended/main/repo.json"
+);
+
 pub fn defaults() -> Value {
     json!({
         "game": {"gamePath":"", "region":"TraditionalChinese"},
         "launcher":{"language":"zh-TW","theme":"dark","encryptedArguments":true,"nonZeroExitError":true,"exitWithGame":true,"description":""},
         "wine": if cfg!(target_os = "macos") { json!({"metalFxSpatialFactor":2.0,"hudScale":1.0,"maxFramerate":60,"msync":true}) } else { Value::Null },
         "protonGe": if cfg!(target_os = "linux") { json!({"esyncEnabled":true,"fsyncEnabled":true,"launchOptions":"%command%"}) } else { Value::Null },
-        "dalamud":{"enabled":false,"injectDelay":5000,"useEntryPoint":true}
+        "dalamud":{"enabled":false,"injectDelay":5000,"useEntryPoint":true,"pluginRepoUrl":MANAGED_PLUGIN_REPO_URL}
     })
 }
 
@@ -117,11 +123,15 @@ pub fn merge(target: &mut Value, update: Value) {
 }
 
 pub fn load(root: &Path, profile: &str) -> Result<Value> {
+    let stored =
+        read(&profile_dir(root, profile)?.join("config.json"))?.unwrap_or_else(|| json!({}));
+    effective_config(root, stored)
+}
+
+fn effective_config(root: &Path, stored: Value) -> Result<Value> {
     let mut config = defaults();
-    if let Some(stored) = read(&profile_dir(root, profile)?.join("config.json"))? {
-        anyhow::ensure!(stored.is_object(), "設定檔格式無效");
-        merge(&mut config, stored);
-    }
+    anyhow::ensure!(stored.is_object(), "設定檔格式無效");
+    merge(&mut config, stored);
     let global = global(root)?;
     for section in ["game", "launcher"] {
         anyhow::ensure!(config[section].is_object(), "設定檔欄位格式無效");
@@ -130,7 +140,134 @@ pub fn load(root: &Path, profile: &str) -> Result<Value> {
     for key in ["developmentMode", "enablePreRelease", "showDalamudTab"] {
         config["launcher"][key] = global[key].clone();
     }
+    apply_managed_fields(&mut config);
     Ok(config)
+}
+
+fn apply_managed_fields(config: &mut Value) {
+    if !config["dalamud"].is_object() {
+        config["dalamud"] = json!({});
+    }
+    config["dalamud"]["pluginRepoUrl"] = json!(MANAGED_PLUGIN_REPO_URL);
+}
+
+pub fn validate_profile_update(body: &Value, patch: bool) -> Result<Value> {
+    let mut update = body.as_object().context("設定格式無效")?.clone();
+    for (section, value) in &mut update {
+        if matches!(section.as_str(), "wine" | "protonGe") && value.is_null() {
+            continue;
+        }
+        let fields = value
+            .as_object_mut()
+            .with_context(|| format!("{section} 必須是物件"))?;
+        for (field, value) in fields.iter() {
+            let valid = match (section.as_str(), field.as_str()) {
+                ("game", "gamePath") => !patch && value.is_string(),
+                ("launcher", "developmentMode" | "enablePreRelease" | "showDalamudTab") => {
+                    !patch && value.is_boolean()
+                }
+                ("game", "region") => value.as_str() == Some("TraditionalChinese"),
+                ("launcher", "language" | "theme" | "description")
+                | ("wine" | "protonGe", "wineDebug")
+                | ("protonGe", "launchOptions")
+                | ("dalamud", "pluginRepoUrl") => value.is_string(),
+                ("launcher", "encryptedArguments" | "nonZeroExitError" | "exitWithGame")
+                | ("dalamud", "enabled" | "safeMode" | "useEntryPoint" | "useLatestPreRelease")
+                | (
+                    "wine",
+                    "metalFxSpatialEnabled"
+                    | "metal3PerformanceOverlay"
+                    | "nativeResolution"
+                    | "msync"
+                    | "useHomeAlias"
+                    | "leftOptionIsAlt"
+                    | "rightOptionIsAlt"
+                    | "leftCommandIsCtrl"
+                    | "rightCommandIsCtrl"
+                    | "fsyncEnabled",
+                )
+                | (
+                    "protonGe",
+                    "dxvkHudEnabled"
+                    | "esyncEnabled"
+                    | "fsyncEnabled"
+                    | "gameModeEnabled"
+                    | "wineAlsaSpacialEnabled"
+                    | "useProtonOptiscaler"
+                    | "useProtonDiscordBridge",
+                ) => value.is_boolean(),
+                ("wine", "metalFxSpatialFactor") => value
+                    .as_f64()
+                    .is_some_and(|factor| (1.0..=4.0).contains(&factor)),
+                ("wine", "hudScale") => value.is_number(),
+                ("wine", "maxFramerate") => {
+                    value.as_i64().is_some_and(|fps| (30..=240).contains(&fps))
+                }
+                ("dalamud", "injectDelay") => value
+                    .as_i64()
+                    .is_some_and(|delay| (0..=30_000).contains(&delay)),
+                ("protonGe", "maxFramerate") => is_i32(value),
+                ("protonGe", "wineAlsaChannels") => value.is_null() || is_i32(value),
+                ("protonGe", "extraEnvironmentVariables") => value
+                    .as_object()
+                    .is_some_and(|map| map.values().all(Value::is_string)),
+                _ => false,
+            };
+            anyhow::ensure!(valid, "設定欄位不支援或值無效：{section}.{field}");
+        }
+        match section.as_str() {
+            "game" => {
+                fields.remove("gamePath");
+            }
+            "launcher" => {
+                for field in ["developmentMode", "enablePreRelease", "showDalamudTab"] {
+                    fields.remove(field);
+                }
+            }
+            "wine" | "protonGe" | "dalamud" | "discordRpc" => {}
+            _ => bail!("不支援的設定區段：{section}"),
+        }
+    }
+    Ok(Value::Object(update))
+}
+
+fn is_i32(value: &Value) -> bool {
+    value
+        .as_i64()
+        .is_some_and(|number| i32::try_from(number).is_ok())
+}
+
+pub fn save_profile_update(
+    root: &Path,
+    profile: &str,
+    update: Value,
+    patch: bool,
+) -> Result<Value> {
+    let file = profile_dir(root, profile)?.join("config.json");
+    let previous = read(&file)?.unwrap_or_else(|| json!({}));
+    let mut stored = if patch {
+        previous
+    } else {
+        // 保留舊版設定檔中的全域值，供尚未建立 global.json 的使用者讀取。
+        let mut stored = json!({});
+        for (section, field) in [
+            ("game", "gamePath"),
+            ("launcher", "developmentMode"),
+            ("launcher", "enablePreRelease"),
+            ("launcher", "showDalamudTab"),
+        ] {
+            if let Some(value) = previous[section].get(field) {
+                stored[section][field] = value.clone();
+            }
+        }
+        stored
+    };
+    merge(&mut stored, update);
+    anyhow::ensure!(stored.is_object(), "設定檔格式無效");
+    apply_managed_fields(&mut stored);
+    let effective = effective_config(root, stored.clone())?;
+    write(&file, &stored)?;
+    Ok(effective)
 }
 
 pub fn create_profile(root: &Path, name: &str, copy_default: bool) -> Result<()> {
@@ -217,6 +354,69 @@ pub fn storage_path(root: &Path, kind: &str) -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn patch_preserves_omitted_fields_and_rejects_invalid_changes() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path();
+        let file = profile_dir(root, "default").unwrap().join("config.json");
+        write(
+            &file,
+            &json!({"wine":{"maxFramerate":120}, "dalamud":{"pluginRepoUrl":"legacy"}}),
+        )
+        .unwrap();
+        let update = validate_profile_update(
+            &json!({
+                "wine":{"nativeResolution":true},
+                "dalamud":{"pluginRepoUrl":"custom"}
+            }),
+            true,
+        )
+        .unwrap();
+        let saved = save_profile_update(root, "default", update, true).unwrap();
+        assert_eq!(saved["wine"]["nativeResolution"], true);
+        assert_eq!(saved["wine"]["maxFramerate"], 120);
+        assert_eq!(saved["dalamud"]["pluginRepoUrl"], MANAGED_PLUGIN_REPO_URL);
+        assert_eq!(
+            read(&file).unwrap().unwrap()["dalamud"]["pluginRepoUrl"],
+            MANAGED_PLUGIN_REPO_URL
+        );
+        assert!(
+            validate_profile_update(&json!({"wine":{"nativeResolution":"true"}}), true).is_err()
+        );
+        assert!(validate_profile_update(&json!({"game":{"gamePath":"/new"}}), true).is_err());
+        assert!(
+            validate_profile_update(&json!({"launcher":{"developmentMode":true}}), true).is_err()
+        );
+    }
+
+    #[test]
+    fn profile_put_accepts_game_path_echo_without_changing_legacy_global_value() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path();
+        let file = profile_dir(root, "default").unwrap().join("config.json");
+        write(
+            &file,
+            &json!({"game":{"gamePath":"/original"},"dalamud":{"pluginRepoUrl":"old"}}),
+        )
+        .unwrap();
+        assert_eq!(
+            load(root, "default").unwrap()["dalamud"]["pluginRepoUrl"],
+            MANAGED_PLUGIN_REPO_URL
+        );
+        let update = validate_profile_update(&json!({
+            "game":{"gamePath":"/ignored","region":"TraditionalChinese"},
+            "launcher":{"theme":"dark"},
+            "wine":{"fsyncEnabled":true,"metalFxSpatialFactor":2.0},
+            "protonGe":{"wineAlsaChannels":null,"extraEnvironmentVariables":{"WINEDEBUG":"-all"}},
+            "discordRpc":{},
+            "dalamud":{"pluginRepoUrl":""}
+        }), false).unwrap();
+        let saved = save_profile_update(root, "default", update, false).unwrap();
+        assert_eq!(saved["game"]["gamePath"], "/original");
+        assert_eq!(saved["dalamud"]["pluginRepoUrl"], MANAGED_PLUGIN_REPO_URL);
+        assert_eq!(global(root).unwrap()["gamePath"], "/original");
+    }
 
     #[test]
     fn global_values_override_profile_and_paths_stay_in_root() {

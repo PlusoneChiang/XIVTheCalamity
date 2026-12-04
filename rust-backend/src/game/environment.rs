@@ -75,6 +75,7 @@ pub fn initialize(
     cancelled: &AtomicBool,
     emit: &mut dyn FnMut(&str, Value),
 ) -> Result<()> {
+    let completion_key;
     #[cfg(windows)]
     let _ = (client, data_dir, config, cancelled);
 
@@ -85,7 +86,7 @@ pub fn initialize(
             code: "INIT_IN_PROGRESS",
             key: "error.init_failed",
         })?;
-        let data_dir = super::effective_path(data_dir);
+        let data_dir = super::effective_path(data_dir, config)?;
         check_cancelled(cancelled)?;
         if !rosetta_available() {
             return Err(EnvironmentError {
@@ -97,27 +98,70 @@ pub fn initialize(
         progress(emit, "checking", "progress.checking_wine", 5.0);
         let installed = install_runtime(client, &data_dir, cancelled, emit);
         check_cancelled(cancelled)?;
-        installed.context(EnvironmentError {
+        let runtime_changed = installed.context(EnvironmentError {
             code: "WINE_DOWNLOAD_FAILED",
             key: "error.wine_download_failed",
         })?;
 
-        progress(emit, "init_prefix", "progress.init_wine_prefix", 90.0);
         let prefix = data_dir.join("wineprefix");
-        if !prefix.join("drive_c").is_dir()
-            || !prefix.join("user.reg").is_file()
-            || !prefix.join("system.reg").is_file()
-        {
-            initialize_prefix(&data_dir, &prefix, config, cancelled)?;
-        }
-        install_resources(&data_dir, &prefix, cancelled)?;
         #[cfg(target_os = "macos")]
-        import_initial_registry(&data_dir, config, cancelled)?;
+        {
+            let needs_setup = runtime_changed || !mac_prefix_ready(&prefix);
+            if needs_setup {
+                progress(emit, "init_prefix", "progress.init_wine_prefix", 90.0);
+                if runtime_changed || !prefix.join("drive_c").is_dir() {
+                    initialize_prefix(&data_dir, &prefix, config, cancelled)?;
+                }
+                configure_initial_registry(&prefix)?;
+                install_resources(&data_dir, &prefix, cancelled)?;
+                if let Err(error) = ensure_d3dcompiler_link(&data_dir, &prefix) {
+                    eprintln!("無法建立 d3dcompiler_47.dll 連結：{error}");
+                }
+            }
+            check_cancelled(cancelled)?;
+            apply_settings(&data_dir, config)?;
+            if let Some(mut warmup) = gstreamer_warmup(&data_dir, &prefix, config) {
+                if needs_setup {
+                    let _ = run_command(&mut warmup, cancelled, Duration::from_secs(30));
+                    check_cancelled(cancelled)?;
+                } else {
+                    thread::spawn(move || {
+                        let _ = run_command(
+                            &mut warmup,
+                            &AtomicBool::new(false),
+                            Duration::from_secs(30),
+                        );
+                    });
+                }
+            }
+            completion_key = if needs_setup {
+                "progress.environment_ready"
+            } else {
+                "progress.already_initialized"
+            };
+        }
+        #[cfg(target_os = "linux")]
+        {
+            if runtime_changed
+                || !prefix.join("drive_c").is_dir()
+                || !prefix.join("user.reg").is_file()
+                || !prefix.join("system.reg").is_file()
+            {
+                progress(emit, "init_prefix", "progress.init_wine_prefix", 90.0);
+                initialize_prefix(&data_dir, &prefix, config, cancelled)?;
+            }
+            install_resources(&data_dir, &prefix, cancelled)?;
+            completion_key = "progress.environment_ready";
+        }
     }
 
+    #[cfg(windows)]
+    {
+        completion_key = "progress.environment_ready";
+    }
     emit(
         "complete",
-        json!({"stage":"complete","messageKey":"progress.environment_ready","percentage":100,"isComplete":true}),
+        json!({"stage":"complete","messageKey":completion_key,"percentage":100,"isComplete":true}),
     );
     Ok(())
 }
@@ -136,13 +180,13 @@ fn install_runtime(
     data_dir: &Path,
     cancelled: &AtomicBool,
     emit: &mut dyn FnMut(&str, Value),
-) -> Result<()> {
+) -> Result<bool> {
     const VERSION: &str = "v2026.09.16";
     let current = data_dir.join("wine");
     if current.join("bin/wine").is_file()
         && fs::read_to_string(current.join(".wine-version")).is_ok_and(|s| s.trim() == VERSION)
     {
-        return Ok(());
+        return Ok(false);
     }
 
     let name = format!("wine-macos-x86_64-{VERSION}.tar.xz");
@@ -152,6 +196,7 @@ fn install_runtime(
         fs::write(wine.join(".wine-version"), VERSION)?;
         install_staged(&wine, &current)
     })
+    .map(|()| true)
 }
 
 #[cfg(target_os = "linux")]
@@ -160,7 +205,7 @@ fn install_runtime(
     data_dir: &Path,
     cancelled: &AtomicBool,
     emit: &mut dyn FnMut(&str, Value),
-) -> Result<()> {
+) -> Result<bool> {
     const PROTON: &str = "GE-Proton11-7";
     let root = data_dir.join("proton");
     let version_path = root.join("version.txt");
@@ -168,8 +213,9 @@ fn install_runtime(
     let has_proton = |path: &Path| {
         path.join("files/bin/wine64").is_file() || path.join("files/bin/wine").is_file()
     };
-    if !has_proton(&current) || !fs::read_to_string(&version_path).is_ok_and(|s| s.trim() == PROTON)
-    {
+    let proton_changed = !has_proton(&current)
+        || !fs::read_to_string(&version_path).is_ok_and(|s| s.trim() == PROTON);
+    if proton_changed {
         let metadata = format!(
             "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases/tags/{PROTON}"
         );
@@ -204,7 +250,7 @@ fn install_runtime(
             eprintln!("無法安裝 UMU，將使用 Proton Wine。{error}");
         }
     }
-    Ok(())
+    Ok(proton_changed)
 }
 
 #[cfg(target_os = "linux")]
@@ -419,7 +465,7 @@ pub fn wine_command(
     #[cfg(target_os = "linux")]
     let config = &unwrapped;
 
-    let root = super::effective_path(data_dir);
+    let root = super::effective_path(data_dir, config)?;
     let prefix = root.join("wineprefix");
     super::platform::build(&root, config, tool, &prefix, args)
 }
@@ -507,82 +553,186 @@ fn install_resources(data_dir: &Path, prefix: &Path, cancelled: &AtomicBool) -> 
 }
 
 #[cfg(target_os = "macos")]
+const PREFIX_FONTS: [&str; 2] = ["NotoSansTC-Regular.ttf", "NotoSansSC-Regular.ttf"];
+
+#[cfg(target_os = "macos")]
+fn mac_prefix_ready(prefix: &Path) -> bool {
+    let windows = prefix.join("drive_c/windows");
+    let system = windows.join("system32");
+    prefix.join("drive_c").is_dir()
+        && PREFIX_FONTS
+            .iter()
+            .all(|font| windows.join("Fonts").join(font).is_file())
+        && fs::read_to_string(prefix.join("user.reg")).is_ok_and(|registry| {
+            registry.contains("DllOverrides") && registry.contains("winegstreamer")
+        })
+        && ["dxgi.dll", "d3dcompiler_47.dll"]
+            .iter()
+            .all(|dll| system.join(dll).is_file())
+        && fs::metadata(system.join("d3d11.dll"))
+            .is_ok_and(|file| file.is_file() && file.len() >= 2_000_000)
+}
+
+#[cfg(target_os = "macos")]
+fn ensure_d3dcompiler_link(data_dir: &Path, prefix: &Path) -> Result<()> {
+    let system = prefix.join("drive_c/windows/system32");
+    let target = system.join("d3dcompiler_47.dll");
+    if target.exists() {
+        return Ok(());
+    }
+    let source =
+        super::platform::wine_root(data_dir).join("lib/wine/x86_64-windows/d3dcompiler_47.dll");
+    ensure!(source.is_file(), "找不到 Wine 內建的 d3dcompiler_47.dll。");
+    fs::create_dir_all(system)?;
+    if fs::symlink_metadata(&target).is_ok_and(|entry| entry.file_type().is_symlink()) {
+        fs::remove_file(&target)?;
+    }
+    std::os::unix::fs::symlink(source, target)?;
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
 fn install_resources(_data_dir: &Path, prefix: &Path, cancelled: &AtomicBool) -> Result<()> {
     check_cancelled(cancelled)?;
     let fonts = prefix.join("drive_c/windows/Fonts");
     fs::create_dir_all(&fonts)?;
-    for font in ["NotoSansTC-Regular.ttf", "NotoSansSC-Regular.ttf"] {
+    let mut missing = Vec::new();
+    for font in PREFIX_FONTS {
         let destination = fonts.join(font);
         if !destination.is_file() {
             let source = resource(&Path::new("fonts").join(font))?
                 .with_context(|| format!("找不到相容層字型 {font}。"))?;
-            fs::copy(source, destination)?;
+            missing.push((source, destination));
+        }
+    }
+    if !missing.is_empty() {
+        let _guard = WINE_REGISTRY.lock().unwrap();
+        edit_registry(&prefix.join("user.reg"), |original| {
+            update_registry_section(
+                original,
+                r"Software\\Wine\\Fonts\\Replacements",
+                &[
+                    "MS Shell Dlg",
+                    "MS Shell Dlg 2",
+                    "MS Sans Serif",
+                    "Microsoft Sans Serif",
+                    "Tahoma",
+                    "Segoe UI",
+                    "Arial",
+                    "Courier New",
+                ]
+                .map(|font| (font, "Noto Sans TC")),
+                true,
+            )
+        })?;
+        edit_registry(&prefix.join("system.reg"), |original| {
+            let registry = update_registry_section(
+                original,
+                r"Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts",
+                &[
+                    ("Noto Sans TC (TrueType)", PREFIX_FONTS[0]),
+                    ("Noto Sans SC (TrueType)", PREFIX_FONTS[1]),
+                ],
+                true,
+            )?;
+            let registry = update_registry_section(
+                &registry,
+                r"Software\\Microsoft\\Windows NT\\CurrentVersion\\FontLink\\SystemLink",
+                &[
+                    "Tahoma",
+                    "Microsoft Sans Serif",
+                    "MS Sans Serif",
+                    "Lucida Sans Unicode",
+                    "Arial",
+                ]
+                .map(|font| {
+                    (
+                        font,
+                        r"NotoSansTC-Regular.ttf,Noto Sans TC\nNotoSansSC-Regular.ttf,Noto Sans SC",
+                    )
+                }),
+                true,
+            )?;
+            update_registry_section(
+                &registry,
+                r"System\\CurrentControlSet\\Control\\Nls\\Language",
+                &[("InstallLanguage", "0404"), ("Default", "0404")],
+                true,
+            )
+        })?;
+        use std::os::unix::fs::PermissionsExt;
+        for (source, destination) in missing {
+            let mut staged = tempfile::NamedTempFile::new_in(&fonts)?;
+            std::io::copy(&mut File::open(source)?, &mut staged)?;
+            staged
+                .as_file()
+                .set_permissions(fs::Permissions::from_mode(0o644))?;
+            if let Err(error) = staged.persist_noclobber(destination)
+                && error.error.kind() != std::io::ErrorKind::AlreadyExists
+            {
+                return Err(error.into());
+            }
         }
     }
     Ok(())
 }
 
 #[cfg(target_os = "macos")]
-fn import_initial_registry(data_dir: &Path, config: &Value, cancelled: &AtomicBool) -> Result<()> {
+fn configure_initial_registry(prefix: &Path) -> Result<()> {
     let _guard = WINE_REGISTRY.lock().unwrap();
-    let mut reg = tempfile::Builder::new()
-        .suffix(".reg")
-        .tempfile_in(data_dir)?;
-    write!(
-        reg,
-        "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\Wine\\Mac Driver]\r\n"
-    )?;
-    for (key, value) in mac_driver_values(config) {
-        write!(reg, "\"{key}\"=\"{value}\"\r\n")?;
+    let path = prefix.join("user.reg");
+    match File::create_new(&path) {
+        Ok(mut file) => file.write_all(b"WINE REGISTRY Version 2\n")?,
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(error.into()),
     }
-    write!(
-        reg,
-        "\r\n[HKEY_CURRENT_USER\\Software\\Wine\\DllOverrides]\r\n"
-    )?;
-    for key in ["winegstreamer", "mfplat", "mf", "mfreadwrite"] {
-        write!(reg, "\"{key}\"=\"native,builtin\"\r\n")?;
+    edit_registry(&path, |original| {
+        let registry = update_registry_section(
+            original,
+            r"Control Panel\\International",
+            &[
+                ("Locale", "00000404"),
+                ("LocaleName", "zh-TW"),
+                ("sLanguage", "CHT"),
+                ("sCountry", "Taiwan"),
+            ],
+            true,
+        )?;
+        let registry = update_registry_section(
+            &registry,
+            r"Software\\Wine\\DllOverrides",
+            &[
+                ("winegstreamer", "native,builtin"),
+                ("mfplat", "native,builtin"),
+                ("mf", "native,builtin"),
+                ("mfreadwrite", "native,builtin"),
+            ],
+            false,
+        )?;
+        update_registry_section(
+            &registry,
+            r"Software\\Wine\\MediaFoundation",
+            &[("DisableGstByteStreamHandler", "0")],
+            true,
+        )
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn gstreamer_warmup(data: &Path, prefix: &Path, config: &Value) -> Option<Command> {
+    let executable = super::platform::wine_root(data).join("bin/gst-inspect-1.0");
+    if !executable.is_file() {
+        return None;
     }
-    write!(
-        reg,
-        "\r\n[HKEY_CURRENT_USER\\Control Panel\\International]\r\n\"Locale\"=\"00000404\"\r\n\"LocaleName\"=\"zh-TW\"\r\n\"sLanguage\"=\"CHT\"\r\n\"sCountry\"=\"Taiwan\"\r\n"
-    )?;
-    write!(
-        reg,
-        "\r\n[HKEY_LOCAL_MACHINE\\System\\CurrentControlSet\\Control\\Nls\\Language]\r\n\"InstallLanguage\"=\"0404\"\r\n\"Default\"=\"0404\"\r\n"
-    )?;
-    write!(
-        reg,
-        "\r\n[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts]\r\n\"Noto Sans TC (TrueType)\"=\"NotoSansTC-Regular.ttf\"\r\n\"Noto Sans SC (TrueType)\"=\"NotoSansSC-Regular.ttf\"\r\n"
-    )?;
-    write!(
-        reg,
-        "\r\n[HKEY_CURRENT_USER\\Software\\Wine\\Fonts\\Replacements]\r\n"
-    )?;
-    for font in [
-        "MS Shell Dlg",
-        "MS Shell Dlg 2",
-        "MS Sans Serif",
-        "Microsoft Sans Serif",
-        "Tahoma",
-        "Segoe UI",
-        "Arial",
-        "Courier New",
-    ] {
-        write!(reg, "\"{font}\"=\"Noto Sans TC\"\r\n")?;
+    let wine = super::platform::build(data, config, Path::new("wineboot"), prefix, vec![]).ok()?;
+    let mut warmup = Command::new(executable);
+    for (name, value) in wine.get_envs() {
+        if let Some(value) = value {
+            warmup.env(name, value);
+        }
     }
-    reg.flush()?;
-    let wine_path = format!("Z:{}", reg.path().to_string_lossy().replace('/', "\\"));
-    run_command(
-        &mut wine_command(
-            data_dir,
-            config,
-            Path::new("reg.exe"),
-            vec!["import".into(), wine_path.into()],
-        )?,
-        cancelled,
-        Duration::from_secs(120),
-    )?;
-    Ok(())
+    warmup.arg("avdec_wmv3").env("GST_DEBUG", "0");
+    Some(warmup)
 }
 
 #[cfg(target_os = "macos")]
@@ -605,7 +755,21 @@ fn mac_driver_values(config: &Value) -> [(&'static str, &'static str); 5] {
 
 #[cfg(target_os = "macos")]
 fn update_mac_driver(registry: &str, config: &Value) -> Result<String> {
-    const SECTION: &str = r"Software\\Wine\\Mac Driver";
+    update_registry_section(
+        registry,
+        r"Software\\Wine\\Mac Driver",
+        &mac_driver_values(config),
+        true,
+    )
+}
+
+#[cfg(target_os = "macos")]
+fn update_registry_section(
+    registry: &str,
+    section_name: &str,
+    values: &[(&str, &str)],
+    overwrite: bool,
+) -> Result<String> {
     ensure!(
         registry.lines().next() == Some("WINE REGISTRY Version 2"),
         "Wine 使用者登錄檔格式無效。"
@@ -615,13 +779,12 @@ fn update_mac_driver(registry: &str, config: &Value) -> Result<String> {
     } else {
         "\n"
     };
-    let values = mac_driver_values(config);
     let mut output = String::with_capacity(registry.len() + 180);
     let mut seen = false;
     let mut active = false;
     let mut continued = false;
-    let mut written = [false; 5];
-    let append_missing = |output: &mut String, written: &[bool; 5]| {
+    let mut written = vec![false; values.len()];
+    let append_missing = |output: &mut String, written: &[bool]| {
         for (index, (key, value)) in values.iter().enumerate() {
             if !written[index] {
                 if !output.ends_with('\n') {
@@ -637,8 +800,8 @@ fn update_mac_driver(registry: &str, config: &Value) -> Result<String> {
                 append_missing(&mut output, &written);
                 output.push_str(newline);
             }
-            active = section.eq_ignore_ascii_case(SECTION);
-            ensure!(!active || !seen, "Wine 登錄檔有重複的 Mac Driver 區段。");
+            active = section.eq_ignore_ascii_case(section_name);
+            ensure!(!active || !seen, "Wine 登錄檔有重複的設定區段。");
             seen |= active;
             continued = false;
         } else if active {
@@ -655,6 +818,11 @@ fn update_mac_driver(registry: &str, config: &Value) -> Result<String> {
                     .iter()
                     .position(|(key, _)| name.eq_ignore_ascii_case(key))
             {
+                if !overwrite {
+                    written[index] = true;
+                    output.push_str(line);
+                    continue;
+                }
                 if !written[index] {
                     let (key, value) = values[index];
                     output.push_str(&format!("\"{key}\"=\"{value}\"{newline}"));
@@ -673,7 +841,7 @@ fn update_mac_driver(registry: &str, config: &Value) -> Result<String> {
         let timestamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)?
             .as_secs();
-        output.push_str(&format!("{newline}[{SECTION}] {timestamp}{newline}"));
+        output.push_str(&format!("{newline}[{section_name}] {timestamp}{newline}"));
     }
     if active || !seen {
         append_missing(&mut output, &written);
@@ -681,27 +849,35 @@ fn update_mac_driver(registry: &str, config: &Value) -> Result<String> {
     Ok(output)
 }
 
+#[cfg(target_os = "macos")]
+fn edit_registry(path: &Path, update: impl FnOnce(&str) -> Result<String>) -> Result<()> {
+    let metadata = fs::symlink_metadata(path).context("找不到 Wine 登錄檔。")?;
+    ensure!(metadata.is_file(), "Wine 登錄檔必須是一般檔案。");
+    let original = fs::read_to_string(path)?;
+    let updated = update(&original)?;
+    if updated != original {
+        let mut staged =
+            tempfile::NamedTempFile::new_in(path.parent().context("找不到 Wine Prefix。")?)?;
+        staged.write_all(updated.as_bytes())?;
+        staged.as_file().set_permissions(metadata.permissions())?;
+        staged.as_file().sync_all()?;
+        ensure!(
+            fs::read(path)? == original.as_bytes(),
+            "Wine 登錄檔已被其他程序修改，請重新套用設定。"
+        );
+        staged.persist(path)?;
+    }
+    Ok(())
+}
+
 pub fn apply_settings(data_dir: &Path, config: &Value) -> Result<Value> {
     #[cfg(target_os = "macos")]
     {
         let _guard = WINE_REGISTRY.lock().unwrap();
-        let prefix = super::effective_path(data_dir).join("wineprefix");
-        let path = prefix.join("user.reg");
-        let metadata = fs::symlink_metadata(&path).context("找不到 Wine 使用者登錄檔。")?;
-        ensure!(metadata.is_file(), "Wine 使用者登錄檔必須是一般檔案。");
-        let original = fs::read_to_string(&path)?;
-        let updated = update_mac_driver(&original, config)?;
-        if updated != original {
-            let mut staged = tempfile::NamedTempFile::new_in(&prefix)?;
-            staged.write_all(updated.as_bytes())?;
-            staged.as_file().set_permissions(metadata.permissions())?;
-            staged.as_file().sync_all()?;
-            ensure!(
-                fs::read(&path)? == original.as_bytes(),
-                "Wine 使用者登錄檔已被其他程序修改，請重新套用設定。"
-            );
-            staged.persist(&path)?;
-        }
+        let prefix = super::effective_path(data_dir, config)?.join("wineprefix");
+        edit_registry(&prefix.join("user.reg"), |original| {
+            update_mac_driver(original, config)
+        })?;
         Ok(json!({"success":true,"message":"Wine 設定已套用。"}))
     }
     #[cfg(not(target_os = "macos"))]
@@ -724,7 +900,7 @@ pub fn launch_tool(data_dir: &Path, config: &Value, tool: &str) -> Result<Value>
             _ => bail!("尚未支援此 Wine 工具。"),
         };
         let path = format!(r"C:\windows\system32\{executable}");
-        let prefix = super::effective_path(data_dir).join("wineprefix");
+        let prefix = super::effective_path(data_dir, config)?.join("wineprefix");
         ensure!(
             prefix.join("drive_c").is_dir(),
             "尚未初始化 Wine 相容層目錄。"
@@ -746,6 +922,52 @@ pub fn launch_tool(data_dir: &Path, config: &Value, tool: &str) -> Result<Value>
 #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn configures_media_without_overwriting_existing_overrides() {
+        let prefix = tempfile::tempdir().unwrap();
+        let registry = prefix.path().join("user.reg");
+        fs::write(&registry, "WINE REGISTRY Version 2\n\n[Software\\\\Wine\\\\DllOverrides] 1\n\"mfplat\"=\"builtin\"\n").unwrap();
+        configure_initial_registry(prefix.path()).unwrap();
+        let contents = fs::read_to_string(&registry).unwrap();
+        assert!(contents.contains("\"mfplat\"=\"builtin\""));
+        assert!(contents.contains("\"winegstreamer\"=\"native,builtin\""));
+        assert!(contents.contains("\"DisableGstByteStreamHandler\"=\"0\""));
+        configure_initial_registry(prefix.path()).unwrap();
+        assert_eq!(fs::read_to_string(registry).unwrap(), contents);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_prefix_requires_fonts_media_overrides_and_dxmt() {
+        let root = tempfile::tempdir().unwrap();
+        let windows = root.path().join("drive_c/windows");
+        let fonts = windows.join("Fonts");
+        let system = windows.join("system32");
+        fs::create_dir_all(&fonts).unwrap();
+        fs::create_dir_all(&system).unwrap();
+        assert!(!mac_prefix_ready(root.path()));
+        for font in PREFIX_FONTS {
+            File::create(fonts.join(font)).unwrap();
+        }
+        for dll in ["dxgi.dll", "d3dcompiler_47.dll"] {
+            File::create(system.join(dll)).unwrap();
+        }
+        let registry = root.path().join("user.reg");
+        fs::write(
+            &registry,
+            "[Software\\\\Wine\\\\DllOverrides]\n\"winegstreamer\"=\"native,builtin\"\n",
+        )
+        .unwrap();
+        let dxmt = File::create(system.join("d3d11.dll")).unwrap();
+        dxmt.set_len(1_999_999).unwrap();
+        assert!(!mac_prefix_ready(root.path()));
+        dxmt.set_len(2_000_000).unwrap();
+        assert!(mac_prefix_ready(root.path()));
+        fs::write(registry, "WINE REGISTRY Version 2").unwrap();
+        assert!(!mac_prefix_ready(root.path()));
+    }
 
     #[cfg(target_os = "macos")]
     #[test]
