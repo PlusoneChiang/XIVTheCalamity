@@ -46,6 +46,5 @@ RefProjects/
 # Windows build temp config (frontend directory)
 frontend/electron-builder.config.js
 
-# opencode
-.opencode/
+.codegraph
 AGENTS.md
