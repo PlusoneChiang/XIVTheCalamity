@@ -13,12 +13,12 @@ use webview2_com::{
 use windows::Win32::{Foundation::E_OUTOFMEMORY, UI::Shell::SHCreateMemStream};
 use windows::core::{HSTRING, Interface, PWSTR};
 
-const LOGIN_URL: &str = "https://user.ffxiv.com.tw/login.html?platform=win32";
-const ORIGIN_FILTER: &str = "https://user.ffxiv.com.tw/*";
+use super::window::LOCAL_UI_HOST;
+
 const HTML_HEADERS: &str = "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff";
 
 fn has_local_origin(url: &Url) -> bool {
-    url.scheme() == "https" && url.host_str() == Some("user.ffxiv.com.tw") && url.port().is_none()
+    url.scheme() == "https" && url.host_str() == Some(LOCAL_UI_HOST) && url.port().is_none()
 }
 
 pub(super) fn is_local_page(url: &Url) -> bool {
@@ -40,7 +40,7 @@ pub(super) fn open(window: &WebviewWindow, login: Vec<u8>, settings: Vec<u8>) ->
         .context("WebView2 尚未完成內建頁面註冊。")?
         .map_err(anyhow::Error::msg)
         .context("無法註冊 Windows 內建頁面，請確認 WebView2 Runtime 已更新。")?;
-    window.navigate(LOGIN_URL.parse()?)?;
+    window.navigate(format!("https://{LOCAL_UI_HOST}/login.html?platform=win32").parse()?)?;
     Ok(())
 }
 
@@ -67,7 +67,7 @@ fn register(
         let core = webview.controller().CoreWebView2()?;
         core.cast::<ICoreWebView2_22>()?
             .AddWebResourceRequestedFilterWithRequestSourceKinds(
-                &HSTRING::from(ORIGIN_FILTER),
+                &HSTRING::from(format!("https://{LOCAL_UI_HOST}/*")),
                 COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
                 COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
             )?;
@@ -162,18 +162,19 @@ mod tests {
     #[test]
     fn requires_exact_https_origin_and_packaged_routes() {
         for url in [
-            LOGIN_URL,
-            "https://user.ffxiv.com.tw/settings.html?platform=win32",
+            "https://xivthecalamity.ffxiv.com.tw/login.html?platform=win32",
+            "https://xivthecalamity.ffxiv.com.tw/settings.html?platform=win32",
         ] {
             assert!(is_local_page(&url.parse().unwrap()));
         }
         for url in [
-            "https://user.ffxiv.com.tw/",
-            "https://user.ffxiv.com.tw/profile",
-            "https://user.ffxiv.com.tw:444/login.html",
-            "https://a@user.ffxiv.com.tw/login.html",
-            "https://user.ffxiv.com.tw.example/login.html",
-            "http://user.ffxiv.com.tw/login.html",
+            "https://user.ffxiv.com.tw/login.html",
+            "https://xivthecalamity.ffxiv.com.tw/",
+            "https://xivthecalamity.ffxiv.com.tw/profile",
+            "https://xivthecalamity.ffxiv.com.tw:444/login.html",
+            "https://a@xivthecalamity.ffxiv.com.tw/login.html",
+            "https://xivthecalamity.ffxiv.com.tw.example/login.html",
+            "http://xivthecalamity.ffxiv.com.tw/login.html",
         ] {
             assert!(!is_local_page(&url.parse().unwrap()));
         }

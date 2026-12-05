@@ -23,26 +23,31 @@ function isLocalUrl(value: string, hosts: ReadonlySet<string>) {
   }
 }
 
-function isLocalLink(value: string) {
-  return isExternalUrl(value);
-}
-
 function isLocalImage(value: string) {
   return isLocalUrl(value, LOCAL_IMAGE_HOSTS);
 }
 
-function isExternalUrl(value: string) {
+function isLocalLink(value: string) {
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && url.username === '' && url.password === ''
+    return url.protocol === 'https:' && url.port === '' && url.username === '' && url.password === ''
+      && url.hostname !== 'user.ffxiv.com.tw'
+      && url.hostname !== 'xivthecalamity.ffxiv.com.tw'
       && (url.hostname === 'ffxiv.com.tw' || url.hostname.endsWith('.ffxiv.com.tw'));
   } catch {
     return false;
   }
 }
 
-function openExternal(url: string, validator = isLocalLink) {
-  if (validator(url)) window.xivtc.openExternal(url);
+async function openNews(url: string) {
+  if (!isLocalLink(url)) return;
+  try {
+    const response = await ipcFetch('/api/app/open-news', { method: 'POST', body: { url } });
+    if (!response.ok) throw new Error(`News window request failed (${response.status})`);
+  } catch (error) {
+    console.error('[News] Unable to open the news window:', error);
+    window.alert(i18n.locale === 'en-US' ? 'Unable to open the news window.' : '無法開啟新聞視窗。');
+  }
 }
 
 function localizedText(key: 'loading' | 'unavailable' | 'retry' | 'empty') {
@@ -88,7 +93,7 @@ function renderNews(container: HTMLElement, news: News) {
     link.href = '#';
     link.setAttribute('aria-label', i18n.locale === 'en-US' ? 'Open event announcement' : '查看活動公告');
     link.append(image);
-    link.addEventListener('click', event => { event.preventDefault(); openExternal(banners[index].url); });
+    link.addEventListener('click', event => { event.preventDefault(); void openNews(banners[index].url); });
     const showBanner = async (nextIndex: number) => {
       const targetIndex = (nextIndex + banners.length) % banners.length;
       if (transitioning || (image.hasAttribute('src') && targetIndex === index)) return;
@@ -174,7 +179,7 @@ function renderNews(container: HTMLElement, news: News) {
       row.className = 'local-news-item';
       const date = document.createElement('span'); date.className = 'local-news-date'; date.textContent = item.date || '';
       const type = document.createElement('span'); type.className = 'local-news-category'; type.textContent = item.category || '';
-      const title = button('', 'local-news-title', () => openExternal(item.url));
+      const title = button('', 'local-news-title', () => void openNews(item.url));
       title.title = item.title;
       if (item.isPinned === true) {
         const badge = document.createElement('span');
@@ -207,7 +212,7 @@ function renderNews(container: HTMLElement, news: News) {
   if (moreUrl && isLocalLink(moreUrl)) {
     const footer = document.createElement('div');
     footer.className = 'local-news-footer';
-    footer.append(button('更多公告 ›', 'local-news-more', () => openExternal(moreUrl)));
+    footer.append(button('更多公告 ›', 'local-news-more', () => void openNews(moreUrl)));
     container.append(footer);
   }
 }

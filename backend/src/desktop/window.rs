@@ -5,6 +5,8 @@ use super::{Desktop, ipc};
 #[cfg(target_os = "windows")]
 use {super::windows_origin, anyhow::Context};
 
+pub(super) const LOCAL_UI_HOST: &str = "xivthecalamity.ffxiv.com.tw";
+
 pub(super) fn trusted_url(url: &reqwest::Url) -> bool {
     if !matches!(url.path(), "/login.html" | "/settings.html")
         || !url.username().is_empty()
@@ -18,7 +20,7 @@ pub(super) fn trusted_url(url: &reqwest::Url) -> bool {
     #[cfg(not(target_os = "windows"))]
     matches!(
         (url.scheme(), url.host_str()),
-        ("xivtc", Some("user.ffxiv.com.tw"))
+        ("xivtc", Some(LOCAL_UI_HOST))
     )
 }
 
@@ -45,7 +47,7 @@ pub(crate) fn run() {
             use tauri::http::{Response, StatusCode, header};
             if let Ok(url) = reqwest::Url::parse(&request.uri().to_string())
                 && url.scheme() == "xivtc"
-                && url.host_str() == Some("user.ffxiv.com.tw")
+                && url.host_str() == Some(LOCAL_UI_HOST)
                 && matches!(url.path(), "/login.html" | "/settings.html")
                 && let Some(asset) = context
                     .app_handle()
@@ -89,7 +91,7 @@ pub(crate) fn run() {
                 WebviewUrl::External("about:blank".parse()?)
             } else {
                 WebviewUrl::CustomProtocol(
-                    format!("xivtc://user.ffxiv.com.tw/login.html?platform={os}").parse()?,
+                    format!("xivtc://{LOCAL_UI_HOST}/login.html?platform={os}").parse()?,
                 )
             };
             let builder = WebviewWindowBuilder::new(app, "main", page)

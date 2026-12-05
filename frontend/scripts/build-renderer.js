@@ -1,4 +1,5 @@
 const path = require('path');
+const ts = require('typescript');
 
 async function main() {
   const { build } = await import('vite');
@@ -60,6 +61,13 @@ async function main() {
     path.resolve(__dirname, '../dist/settings.html')
   );
   fs.rmSync(path.resolve(__dirname, '../dist/pages'), { recursive: true, force: true });
+
+  const newsLinks = path.resolve(__dirname, '../src/renderer/utils/newsLinks.ts');
+  const { outputText } = ts.transpileModule(fs.readFileSync(newsLinks, 'utf8'), {
+    fileName: newsLinks,
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
+  });
+  fs.writeFileSync(path.resolve(__dirname, '../dist/news_links.js'), outputText);
 
   console.log('Build completed successfully!');
 }

@@ -5,7 +5,7 @@
   "local": false,
   "windows": ["main"],
   "remote": {
-    "urls": ["https://user.ffxiv.com.tw"]
+    "urls": ["https://xivthecalamity.ffxiv.com.tw"]
   },
   "permissions": ["allow-dispatch"]
 }
