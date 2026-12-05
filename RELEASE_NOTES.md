@@ -1,5 +1,22 @@
 # Release Notes
 
+## v3.0.0
+#### 🇹🇼 zh-TW
+- 使用 Rust + Tauri 重新實作啟動器，改善效能。
+- macOS 新增 Game Mode Loader。
+- Linux 更新至 `GE-Proton11-16`，修復OptiScaler錯誤。
+- Linux 一併封装相依套件到Appimage程式中。
+- 修正 Windows / macOS 重啟行為。
+- Windows 2.4.0 版本升級流程需要移除舊版本重裝新版本。
+
+#### 🇺🇸 English
+- Rebuilt the launcher with Rust + Tauri to improve performance.
+- Added Game Mode Loader on macOS.
+- Updated GE-Proton on Linux to `GE-Proton11-16` and fixed an OptiScaler issue.
+- Bundled the Linux launcher dependencies in the AppImage.
+- Fixed restart behavior on Windows and macOS.
+- To upgrade from 2.4.0 on Windows, uninstall the old version first, then install the new version.
+
 ## v2.4.0
 #### 🇹🇼 zh-TW
 - 改用原生 IPC 橋接，移除本機連接埠並加入單一實例保護。
