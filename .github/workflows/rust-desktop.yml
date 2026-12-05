@@ -1,4 +1,4 @@
-name: Rust 桌面版封裝
+name: Rust Desktop Packaging
 
 on:
   workflow_dispatch:
@@ -20,7 +20,7 @@ jobs:
         if: github.ref_type == 'tag'
         with:
           node-version: '24'
-      - name: 驗證標籤與版本
+      - name: Validate tag and version
         if: github.ref_type == 'tag'
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
@@ -28,13 +28,13 @@ jobs:
           node scripts/release-feeds.mjs validate "$GITHUB_REF_NAME"
           if [[ "$GITHUB_REF_NAME" != *-beta* ]]; then
             git merge-base --is-ancestor HEAD "origin/$DEFAULT_BRANCH" || {
-              echo '正式版標籤必須指向預設分支上的提交。' >&2
+              echo 'Stable release tags must point to a commit on the default branch.' >&2
               exit 1
             }
           fi
 
   package-macos:
-    name: 封裝 macOS
+    name: Package macOS
     needs: validate
     runs-on: macos-15
     steps:
@@ -44,11 +44,17 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: '24'
+      - &rust_cache
+        name: Restore Rust dependency build cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend -> target
+          save-if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
       - &install_frontend
-        name: 安裝前端相依套件
+        name: Install frontend dependencies
         run: npm --prefix frontend ci
       - &prepare_updater
-        name: 準備 Tauri 更新簽章設定
+        name: Prepare Tauri updater signing configuration
         shell: bash
         env:
           HAS_TAURI_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
@@ -58,12 +64,12 @@ jobs:
         run: |
           if [[ "$HAS_TAURI_SIGNING_KEY" != true ]]; then
             if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-              echo '請設定 Tauri 更新簽章私鑰。' >&2
+              echo 'Set the Tauri updater signing private key.' >&2
               exit 1
             fi
             exit 0
           fi
-          : "${XIVTC_RUST_UPDATE_PUBKEY:?請設定更新簽章公鑰}"
+          : "${XIVTC_RUST_UPDATE_PUBKEY:?Set the updater signing public key}"
           node <<'NODE'
           const { appendFileSync, writeFileSync } = require('node:fs');
           const { join } = require('node:path');
@@ -82,17 +88,17 @@ jobs:
             ''
           ].join('\n'));
           NODE
-      - name: 準備 macOS 公證金鑰
+      - name: Prepare macOS notarization key
         if: github.ref_type == 'tag'
         env:
           APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY }}
         run: |
-          : "${APPLE_API_KEY_BASE64:?請設定 APPLE_API_KEY}"
+          : "${APPLE_API_KEY_BASE64:?Set APPLE_API_KEY}"
           key="$RUNNER_TEMP/xivtc-notary-key.p8"
           umask 077
           printf '%s' "$APPLE_API_KEY_BASE64" | base64 -D > "$key"
           printf 'APPLE_API_KEY_PATH=%s\n' "$key" >> "$GITHUB_ENV"
-      - name: 建置與簽署 macOS 應用程式及 DMG
+      - name: Build and sign the macOS app and DMG
         working-directory: backend
         shell: bash
         env:
@@ -104,10 +110,10 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            : "${APPLE_CERTIFICATE:?請設定 MAC_CERTIFICATE}"
-            : "${APPLE_CERTIFICATE_PASSWORD:?請設定 MAC_CERTIFICATE_PASSWORD}"
-            : "${APPLE_API_KEY:?請設定 APPLE_API_KEY_ID}"
-            : "${APPLE_API_ISSUER:?請設定 APPLE_API_ISSUER}"
+            : "${APPLE_CERTIFICATE:?Set MAC_CERTIFICATE}"
+            : "${APPLE_CERTIFICATE_PASSWORD:?Set MAC_CERTIFICATE_PASSWORD}"
+            : "${APPLE_API_KEY:?Set APPLE_API_KEY_ID}"
+            : "${APPLE_API_ISSUER:?Set APPLE_API_ISSUER}"
             test -s "$APPLE_API_KEY_PATH"
           else
             unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_KEY APPLE_API_ISSUER
@@ -117,7 +123,7 @@ jobs:
             args=(--bundles app,dmg --config "$TAURI_UPDATER_CONFIG_PATH")
           fi
           npm exec --yes --package=@tauri-apps/cli@2 -- tauri build "${args[@]}" -- --locked
-      - name: 公證 macOS DMG 並驗證票證
+      - name: Notarize the macOS DMG and verify the ticket
         if: github.ref_type == 'tag'
         working-directory: backend
         shell: bash
@@ -131,7 +137,7 @@ jobs:
 
           images=(target/release/bundle/dmg/*.dmg)
           if [[ ${#images[@]} -ne 1 || ! -f "${images[0]}" ]]; then
-            echo '公證步驟需要一份 macOS DMG。' >&2
+            echo 'Notarization requires exactly one macOS DMG.' >&2
             exit 1
           fi
           dmg="${images[0]}"
@@ -140,10 +146,10 @@ jobs:
             --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait
           xcrun stapler staple "$dmg"
           xcrun stapler validate "$dmg"
-      - name: 清理 macOS 公證金鑰
+      - name: Remove macOS notarization key
         if: always() && github.ref_type == 'tag'
         run: rm -f -- "$RUNNER_TEMP/xivtc-notary-key.p8"
-      - name: 打包 2.4.0 macOS 更新用 ZIP
+      - name: Package macOS updater ZIP for version 2.4.0
         if: github.ref_type == 'tag'
         working-directory: backend
         run: |
@@ -159,19 +165,20 @@ jobs:
           if-no-files-found: error
 
   package-linux:
-    name: 封裝 Linux
+    name: Package Linux
     needs: validate
     runs-on: ubuntu-22.04
     steps:
       - *checkout
       - *setup_node
-      - name: 安裝 Linux 封裝相依套件
+      - name: Install Linux packaging dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev
+      - *rust_cache
       - *install_frontend
       - *prepare_updater
-      - name: 建置 Linux AppImage
+      - name: Build Linux AppImage
         working-directory: backend
         shell: bash
         env:
@@ -193,15 +200,16 @@ jobs:
           if-no-files-found: error
 
   package-windows:
-    name: 封裝 Windows
+    name: Package Windows
     needs: validate
     runs-on: windows-2022
     steps:
       - *checkout
       - *setup_node
+      - *rust_cache
       - *install_frontend
       - *prepare_updater
-      - name: 建置 Windows NSIS 安裝程式
+      - name: Build Windows NSIS installer
         working-directory: backend
         shell: pwsh
         env:
@@ -236,7 +244,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: ${{ runner.temp }}/release-artifacts
-      - name: 發布 GitHub Release 與更新資訊
+      - name: Publish GitHub release and update metadata
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -252,7 +260,7 @@ jobs:
           fi
 
           status=$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null) || status=missing
-          # 重跑時保留已公開版本的檔案與簽章。
+          # Preserve published release files and signatures on reruns.
           if [[ "$status" != false ]]; then
             node scripts/release-feeds.mjs prepare "$tag" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$artifacts" "$stage"
             mv "$stage/manifest.json" "$stage/$feed"
