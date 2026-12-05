@@ -73,11 +73,11 @@ jobs:
             bundle: { createUpdaterArtifacts: true },
             plugins: { updater: { pubkey: env.XIVTC_RUST_UPDATE_PUBKEY } }
           }));
-          const feeds = `https://raw.githubusercontent.com/${env.GITHUB_REPOSITORY}/update-manifests`;
           appendFileSync(env.GITHUB_ENV, [
             `TAURI_UPDATER_CONFIG_PATH=${config}`,
-            `XIVTC_RUST_UPDATE_ENDPOINT=${env.XIVTC_RUST_UPDATE_ENDPOINT || `${feeds}/release.json`}`,
-            `XIVTC_RUST_UPDATE_PRE_RELEASE_ENDPOINT=${env.XIVTC_RUST_UPDATE_PRE_RELEASE_ENDPOINT || `${feeds}/pre-release.json`}`,
+            `XIVTC_RUST_UPDATE_RELEASES=${env.GITHUB_API_URL}/repos/${env.GITHUB_REPOSITORY}/releases`,
+            `XIVTC_RUST_UPDATE_ENDPOINT=${env.XIVTC_RUST_UPDATE_ENDPOINT}`,
+            `XIVTC_RUST_UPDATE_PRE_RELEASE_ENDPOINT=${env.XIVTC_RUST_UPDATE_PRE_RELEASE_ENDPOINT}`,
             `XIVTC_RUST_UPDATE_PUBKEY=${env.XIVTC_RUST_UPDATE_PUBKEY}`,
             ''
           ].join('\n'));
@@ -252,10 +252,8 @@ jobs:
           fi
 
           status=$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null) || status=missing
-          if [[ "$status" == false ]]; then
-            # 重跑時沿用公開版本的檔案與簽章。
-            gh release download "$tag" --pattern "$feed" --dir "$stage"
-          else
+          # 重跑時保留已公開版本的檔案與簽章。
+          if [[ "$status" != false ]]; then
             node scripts/release-feeds.mjs prepare "$tag" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$artifacts" "$stage"
             mv "$stage/manifest.json" "$stage/$feed"
             assets=()
@@ -309,34 +307,3 @@ jobs:
             gh release upload "$tag" "$stage/$feed" "${assets[@]}" --clobber
             gh release edit "$tag" --notes-file "$stage/release-body.md" --draft=false "--prerelease=$prerelease"
           fi
-
-          # Git 的快轉推送可防止不同 tag 同時發布時互相覆寫更新資訊。
-          branch=refs/heads/update-manifests
-          feeds="$RUNNER_TEMP/update-feeds"
-          for attempt in {1..5}; do
-            if git ls-remote --exit-code origin "$branch" >/dev/null; then
-              git fetch --depth=1 origin "$branch"
-              git worktree add --detach "$feeds" FETCH_HEAD
-            else
-              [[ $? == 2 ]] || exit 1
-              git worktree add --detach "$feeds" HEAD
-              git -C "$feeds" switch --orphan "update-manifests-$attempt"
-            fi
-            node scripts/release-feeds.mjs promote "$tag" "$stage/$feed" "$feeds"
-            git -C "$feeds" add -- '*.json'
-            if git -C "$feeds" diff --cached --quiet; then
-              git worktree remove "$feeds"
-              exit 0
-            fi
-            git -C "$feeds" -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
-              commit -m "更新 $tag 的下載資訊"
-            commit=$(git -C "$feeds" rev-parse HEAD)
-            if git push origin "$commit:$branch"; then
-              git worktree remove "$feeds"
-              exit 0
-            fi
-            git worktree remove "$feeds"
-            sleep "$attempt"
-          done
-          echo '更新資訊推送失敗。重跑此工作可沿用既有 Release。' >&2
-          exit 1

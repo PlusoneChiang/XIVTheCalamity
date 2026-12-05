@@ -9,10 +9,6 @@ import { fileURLToPath } from 'node:url';
 const script = fileURLToPath(new URL('./release-feeds.mjs', import.meta.url));
 const repository = 'https://github.com/example/launcher';
 
-function run(...args) {
-  return spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
-}
-
 test('升版同步三個檔案，Cargo 失敗時恢復原版號', (t) => {
   const scratch = mkdtempSync(join(tmpdir(), 'release-bump-'));
   t.after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -106,36 +102,4 @@ test('準備更新資訊時驗證三平台簽章並擷取指定版本的說明',
   rmSync(join(artifacts, '2', `${assets[2]}.sig`));
   assert.equal(prepare(join(scratch, 'invalid')).status, 1);
   assert.equal(existsSync(join(scratch, 'invalid', 'manifest.json')), false);
-});
-
-test('測試通道會升級到較新的正式版並防止舊工作覆蓋', (t) => {
-  const scratch = mkdtempSync(join(tmpdir(), 'release-feeds-'));
-  t.after(() => rmSync(scratch, { recursive: true, force: true }));
-  const manifest = join(scratch, 'incoming.json');
-  const feeds = join(scratch, 'feeds');
-  const platforms = Object.fromEntries(['darwin-aarch64', 'linux-x86_64', 'windows-x86_64'].map((platform) => [
-    platform, { url: `${repository}/${platform}`, signature: '測試簽章' },
-  ]));
-  function promote(version) {
-    writeFileSync(manifest, JSON.stringify({ version, platforms }));
-    const result = run('promote', `v${version}`, manifest, feeds);
-    assert.equal(result.status, 0, result.stderr);
-  }
-  function versionOf(feed) {
-    return JSON.parse(readFileSync(join(feeds, feed))).version;
-  }
-
-  promote('3.0.0-beta.2');
-  promote('3.0.0-beta.10');
-  promote('3.0.0-beta.3');
-  assert.equal(versionOf('pre-release.json'), '3.0.0-beta.10');
-  assert.equal(existsSync(join(feeds, 'release.json')), false);
-  promote('3.0.0');
-  promote('3.0.0-beta.11');
-  promote('2.9.0');
-  assert.equal(versionOf('pre-release.json'), '3.0.0');
-  assert.equal(versionOf('release.json'), '3.0.0');
-  promote('3.0.1-beta');
-  assert.equal(versionOf('pre-release.json'), '3.0.1-beta');
-  assert.equal(versionOf('release.json'), '3.0.0');
 });
