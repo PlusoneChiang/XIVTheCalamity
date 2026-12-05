@@ -8,12 +8,11 @@ use serde_json::{Value, json};
 use std::{
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
 };
 use tauri::{Manager, WebviewWindow, ipc::Channel};
 use xivthecalamity::{dalamud, discord, game as game_service, news, platform::environment};
 
-use super::{Desktop, ipc::Message};
+use super::{Desktop, ipc::Message, restart::restart_after_response};
 
 fn ok(data: Value) -> Value {
     json!({"success":true,"data":data})
@@ -134,11 +133,7 @@ pub(super) fn dispatch_route(
         ("POST", "/api/environment/install-rosetta") => environment::install_rosetta()?,
         ("POST", "/api/environment/restart") => {
             anyhow::ensure!(environment::rosetta_available(), "Rosetta 尚未準備完成");
-            let app = window.app_handle().clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(200));
-                app.restart();
-            });
+            restart_after_response(window.app_handle())?;
             ok(Value::Null)
         }
         ("POST", "/api/wine/apply-settings") => {

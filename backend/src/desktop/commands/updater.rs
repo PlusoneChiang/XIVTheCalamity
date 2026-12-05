@@ -7,7 +7,7 @@ use tauri::{Manager, PackageInfo, Url, WebviewWindow};
 use tauri_plugin_updater::UpdaterExt;
 use xivthecalamity::{config, game::process::ffxiv_pid};
 
-use super::{Desktop, UpdateGuard, ok, unsupported};
+use super::{Desktop, UpdateGuard, ok, restart_after_response, unsupported};
 
 #[derive(Deserialize)]
 struct GitHubRelease {
@@ -168,11 +168,7 @@ pub(super) fn dispatch(
             anyhow::ensure!(ffxiv_pid().is_none(), "請先關閉執行中的 FFXIV");
             let _guard = UpdateGuard::claim(&state.updating, "遊戲更新正在執行")?;
             update.install(bytes)?;
-            let app = window.app_handle().clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(200));
-                app.restart();
-            });
+            restart_after_response(window.app_handle())?;
             ok(Value::Null)
         }
         _ => return Ok(unsupported(method, path)),

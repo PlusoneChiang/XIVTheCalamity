@@ -1,5 +1,6 @@
 mod commands;
 mod ipc;
+mod restart;
 mod window;
 #[cfg(target_os = "windows")]
 mod windows_origin;
