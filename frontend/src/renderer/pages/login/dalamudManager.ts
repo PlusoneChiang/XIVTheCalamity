@@ -1,3 +1,4 @@
+import { showAlert } from '../../utils/notice.ts';
 import type { AppConfig, ConfigChanged } from '../../utils/contracts.ts';
 import { openEventStream } from '../../utils/ipc.ts';
 /**
@@ -186,7 +187,7 @@ function startDalamudUpdateWithIPC() {
       let message = '';
       try { message = JSON.parse(event.data || 'null')?.message || ''; } catch (_) {}
       console.error('[DALAMUD] IPC error:', message || event);
-      if (message) alert(message);
+      if (message) void showAlert(message, { kind: 'error' });
       closeDalamudIPC();
       if (!isDalamudChecking) return;
       hideTitleBarProgress();

@@ -1,3 +1,4 @@
+import { showAlert } from '../../utils/notice.ts';
 /**
  * Account Management UI Module
  * Handles account dropdown, password toggle, and OTP management
@@ -331,7 +332,7 @@ export async function handleAutoFillOTPChange() {
   }
   
   if (!email) {
-    alert('請先輸入帳號');
+    void showAlert('請先輸入帳號', { kind: 'warning' });
     checkbox.checked = false;
     return;
   }
@@ -358,7 +359,7 @@ async function startOTPAutoFill(email: string) {
   const otpSecret = await getDecryptedOTPSecret(email);
   if (!otpSecret) {
     console.error('[AccountManagement] No OTP secret found');
-    alert('無法讀取 OTP 金鑰');
+    void showAlert('無法讀取 OTP 金鑰', { kind: 'error' });
     return;
   }
   
@@ -382,7 +383,7 @@ async function startOTPAutoFill(email: string) {
     } catch (error) {
       console.error('[AccountManagement] Failed to generate OTP:', error);
       stopOTPTimer();
-      alert('OTP 生成失敗，請檢查金鑰是否正確');
+      void showAlert('OTP 生成失敗，請檢查金鑰是否正確', { kind: 'error' });
     }
   };
   
@@ -498,17 +499,17 @@ async function handleOTPSecretConfirm() {
   const otpSecret = otpSecretInput.value.trim();
   
   if (!email) {
-    alert('請先輸入帳號');
+    void showAlert('請先輸入帳號', { kind: 'warning' });
     return;
   }
   
   if (!otpSecret) {
-    alert('請輸入 OTP 金鑰');
+    void showAlert('請輸入 OTP 金鑰', { kind: 'warning' });
     return;
   }
   
   if (!isValidTOTPSecret(otpSecret)) {
-    alert('OTP 金鑰格式錯誤，請輸入正確的 Base32 格式金鑰');
+    void showAlert('OTP 金鑰格式錯誤，請輸入正確的 Base32 格式金鑰', { kind: 'warning' });
     return;
   }
   
@@ -516,7 +517,7 @@ async function handleOTPSecretConfirm() {
   const success = await saveOTPSecret(email, otpSecret);
   
   if (!success) {
-    alert('保存 OTP 金鑰失敗');
+    void showAlert('保存 OTP 金鑰失敗', { kind: 'error' });
     return;
   }
   
@@ -545,7 +546,7 @@ export function getOTPSecretInput() {
     if (!secret) return null;
     
     if (!isValidTOTPSecret(secret)) {
-      alert('OTP 金鑰格式錯誤，請輸入正確的 Base32 格式金鑰');
+      void showAlert('OTP 金鑰格式錯誤，請輸入正確的 Base32 格式金鑰', { kind: 'warning' });
       return null;
     }
     

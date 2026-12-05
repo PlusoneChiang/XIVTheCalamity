@@ -285,13 +285,6 @@ pub(super) fn dispatch(
                 None => json!({"success":false,"canceled":true}),
             }
         }
-        ("POST", "/api/dialog/show-message-box") => {
-            rfd::MessageDialog::new()
-                .set_title(body["title"].as_str().unwrap_or("XIVTheCalamity"))
-                .set_description(body["message"].as_str().unwrap_or(""))
-                .show();
-            json!({"response":0})
-        }
         ("POST", "/api/shell/open-external") => {
             let url = reqwest::Url::parse(field(body, "url")?)?;
             if !allowed_external(&url) {

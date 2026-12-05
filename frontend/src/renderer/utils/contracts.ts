@@ -3,6 +3,11 @@ export type GameConfig = {
   region?: string;
 };
 
+export type GameLaunchResult = {
+  processId: number;
+  launchId: string;
+};
+
 export type LauncherConfig = {
   developmentMode?: boolean;
   language?: string;

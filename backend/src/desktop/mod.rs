@@ -14,15 +14,12 @@ use std::{
     io::Write,
     path::PathBuf,
     process::Child,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, AtomicU32},
-    },
+    sync::{Arc, Mutex, atomic::AtomicBool},
     time::Duration,
 };
 use tauri::ipc::Channel;
 use tauri_plugin_updater::Update;
-use xivthecalamity::config;
+use xivthecalamity::{config, game::process::GameProcess};
 
 use ipc::Key;
 
@@ -31,8 +28,7 @@ pub(super) use window::run;
 struct Desktop {
     root: PathBuf,
     http: Client,
-    child: Mutex<Option<Child>>,
-    external_game_pid: AtomicU32,
+    games: Mutex<HashMap<String, TrackedGame>>,
     subscribers: Mutex<HashMap<Key, Channel<Value>>>,
     pending: Mutex<HashMap<Key, Arc<AtomicBool>>>,
     config_write: Mutex<()>,
@@ -40,6 +36,27 @@ struct Desktop {
     dalamud_updating: AtomicBool,
     environment_preparing: AtomicBool,
     launcher_update: Mutex<Option<(Update, Option<Vec<u8>>)>>,
+}
+
+enum TrackedGame {
+    Child(Child),
+    External(GameProcess),
+}
+
+impl TrackedGame {
+    fn pid(&self) -> u32 {
+        match self {
+            Self::Child(child) => child.id(),
+            Self::External(process) => process.pid,
+        }
+    }
+
+    fn exit_code(&mut self) -> std::io::Result<Option<i32>> {
+        match self {
+            Self::Child(child) => Ok(child.try_wait()?.map(|status| status.code().unwrap_or(-1))),
+            Self::External(process) => Ok((!process.is_running()).then_some(0)),
+        }
+    }
 }
 
 impl Desktop {
@@ -50,8 +67,7 @@ impl Desktop {
                 .user_agent("XIVTheCalamity")
                 .connect_timeout(Duration::from_secs(20))
                 .build()?,
-            child: Mutex::new(None),
-            external_game_pid: AtomicU32::new(0),
+            games: Mutex::new(HashMap::new()),
             subscribers: Mutex::new(HashMap::new()),
             pending: Mutex::new(HashMap::new()),
             config_write: Mutex::new(()),

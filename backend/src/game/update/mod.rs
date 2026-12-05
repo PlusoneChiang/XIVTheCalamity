@@ -183,6 +183,7 @@ pub fn install(
     client: &Client,
     game_path: &Path,
     cancelled: &AtomicBool,
+    mut before_install: impl FnMut(&Path) -> Result<()>,
     mut emit: impl FnMut(&str, Value),
 ) -> Result<()> {
     let _guard = UPDATE_LOCK
@@ -219,7 +220,14 @@ pub fn install(
         if patches.is_empty() {
             break;
         }
-        install_batch(&download_client, &root, &patches, cancelled, &mut emit)?;
+        install_batch(
+            &download_client,
+            &root,
+            &patches,
+            cancelled,
+            &mut before_install,
+            &mut emit,
+        )?;
         backup_versions(&root);
         sleep_cancelled(cancelled, Duration::from_secs(1))?;
     }
@@ -250,6 +258,7 @@ fn install_batch(
     root: &Path,
     patches: &[Patch],
     cancelled: &AtomicBool,
+    before_install: &mut impl FnMut(&Path) -> Result<()>,
     emit: &mut impl FnMut(&str, Value),
 ) -> Result<()> {
     let total = total_size(patches)?;
@@ -305,6 +314,7 @@ fn install_batch(
                 if let Some(result) = slots[installed].take() {
                     let patch = &patches[installed];
                     let path = result?;
+                    before_install(root)?;
                     let mut progress = progress_value(
                         "installing",
                         patch,

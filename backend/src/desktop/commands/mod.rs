@@ -59,7 +59,6 @@ pub(super) fn dispatch_route(
     }
     if path.starts_with("/api/app/")
         || path.starts_with("/api/window/")
-        || path.starts_with("/api/dialog/")
         || path.starts_with("/api/shell/")
     {
         return app::dispatch(window, root, method, path, body);

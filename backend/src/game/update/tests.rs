@@ -47,11 +47,17 @@ fn cached_batch_commits_versions_and_cleans_up() {
         })
         .collect();
     let mut installs = Vec::new();
+    let mut checks = 0;
     install_batch(
         &Client::new(),
         root.path(),
         &patches,
         &AtomicBool::new(false),
+        &mut |installation| {
+            assert_eq!(installation, root.path());
+            checks += 1;
+            Ok(())
+        },
         &mut |_, value| {
             if let Some(name) = value.get("installingFileName").and_then(Value::as_str) {
                 installs.push(name.to_owned());
@@ -59,6 +65,7 @@ fn cached_batch_commits_versions_and_cleans_up() {
         },
     )
     .unwrap();
+    assert_eq!(checks, patches.len());
     backup_versions(root.path());
     assert_eq!(
         installs,

@@ -1,3 +1,4 @@
+import { showAlert } from '../../utils/notice.ts';
 import type { AppConfig, ConfigChanged } from '../../utils/contracts.ts';
 import { openEventStream } from '../../utils/ipc.ts';
 /**
@@ -194,7 +195,7 @@ function startUpdateWithIPC(gamePath: string) {
         // 顯示錯誤訊息
         if (errorData.message) {
           console.error('[UPDATE] Error message:', errorData.message);
-          alert(errorData.message);
+          void showAlert(errorData.message, { kind: 'error' });
         }
       } else {
         console.error('[UPDATE] IPC connection error (no data)');

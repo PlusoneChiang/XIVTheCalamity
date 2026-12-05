@@ -28,7 +28,13 @@ fn game_args(session: &str, config_dir: &Path, use_wine: bool) -> Result<Vec<OsS
     .collect())
 }
 
-pub fn launch(game_path: &Path, data_dir: &Path, config: &Value, body: &Value) -> Result<Child> {
+pub fn launch(
+    game_path: &Path,
+    data_dir: &Path,
+    config: &Value,
+    body: &Value,
+    launch_id: &str,
+) -> Result<Child> {
     // 傳入 "0" 使用既有的測試啟動模式。
     let session = body
         .get("sessionId")
@@ -89,7 +95,10 @@ pub fn launch(game_path: &Path, data_dir: &Path, config: &Value, body: &Value) -
             .stderr(std::process::Stdio::from(log));
     }
 
-    let child = command.spawn().context("無法啟動遊戲。")?;
+    let child = command
+        .env(super::process::GAME_LAUNCH_ID, launch_id)
+        .spawn()
+        .context("無法啟動遊戲。")?;
     if dalamud_enabled && !entrypoint {
         let config = config.clone();
         let id = child.id();

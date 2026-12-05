@@ -1,3 +1,4 @@
+import { showAlert } from '../../utils/notice.ts';
 /**
  * Login page logic
  * Handles authentication flow with Taiwan region FFXIV servers
@@ -5,7 +6,7 @@
 
 // Import utilities
 import { requireElement } from '../../utils/dom.ts';
-import type { AppConfig, ConfigChanged, GlobalConfig, LoginData } from '../../utils/contracts.ts';
+import type { AppConfig, ConfigChanged, GameLaunchResult, GlobalConfig, LoginData } from '../../utils/contracts.ts';
 import '../../utils/polyfill.ts';
 import { openEventStream } from '../../utils/ipc.ts';
 import { toHex } from '../../utils/encoding.ts';
@@ -24,6 +25,7 @@ const SITE_KEY = "6Ld6VmorAAAAANQdQeqkaOeScR42qHC7Hyalq00r";
 
 // State
 let currentState = 'idle';
+let currentLaunch: symbol | undefined;
 let appVersionText = 'XIV The Calamity';  // Will be updated by loadVersion()
 
 /**
@@ -57,7 +59,7 @@ async function init() {
   if (!window.xivtc) {
     console.error('[Login] ERROR: window.xivtc is not available!');
     console.error('[Login] Preload script may not be loaded correctly.');
-    alert(i18n.t('login.system_error'));
+    void showAlert(i18n.t('login.system_error'), { kind: 'error' });
     return;
   }
 
@@ -450,6 +452,7 @@ function validateLoginForm() {
  */
 function handleRelogin() {
   console.log('[Login] Re-login requested');
+  currentLaunch = undefined;
   
   // Clear countdown timers
   clearCountdownTimers('all');
@@ -543,9 +546,11 @@ async function handleLaunchGame() {
     return;
   }
   
-  console.log('[Login] Launching game with session:', sessionId);
+  console.log('[Login] Launching game');
   
   const launchButton = requireElement<HTMLButtonElement>('#launchButton');
+  const attempt = Symbol();
+  currentLaunch = attempt;
   launchButton.disabled = true;
   setButtonI18n(launchButton, 'login.launching');
   
@@ -561,40 +566,46 @@ async function handleLaunchGame() {
     
     let data;
     try {
-      data = await handleApiResponse<{ processId: number | null }>(response);
+      data = await handleApiResponse<GameLaunchResult>(response);
     } catch (error) {
       console.error('[Login] Failed to launch game:', getApiErrorMessage(error, i18n));
-      showError(i18n.t('login.launch_failed', { message: getApiErrorMessage(error, i18n) }));
-      launchButton.disabled = false;
-      setButtonI18n(launchButton, 'button.launch');
+      if (currentLaunch === attempt) {
+        showError(i18n.t('login.launch_failed', { message: getApiErrorMessage(error, i18n) }));
+      }
       return;
     }
     
     // handleApiResponse unwrapped the data, if we got here it's successful
     console.log('[Login] Game launched successfully, PID:', data.processId);
-    setButtonI18n(launchButton, 'login.game_running');
-    showTitleMessage(i18n.t('login.game_launched'));
+    if (currentLaunch === attempt) {
+      setButtonI18n(launchButton, 'login.game_running');
+      showTitleMessage(i18n.t('login.game_launched'));
+    }
     
     // Wait for game exit
-    await waitForGameExit();
+    await waitForGameExit(data.launchId);
   } catch (error) {
     console.error('[Login] Launch error:', error);
-    showError(i18n.t('login.launch_error'));
-    launchButton.disabled = false;
-    setButtonI18n(launchButton, 'button.launch');
+    if (currentLaunch === attempt) {
+      showError(i18n.t('login.launch_error'));
+    }
+  } finally {
+    if (currentLaunch === attempt) {
+      currentLaunch = undefined;
+      launchButton.disabled = false;
+      setButtonI18n(launchButton, 'button.launch');
+    }
   }
 }
 
 /**
  * Wait for game to exit and handle exit code
  */
-async function waitForGameExit() {
-  const launchButton = requireElement<HTMLButtonElement>('#launchButton');
-  
+async function waitForGameExit(launchId: string) {
   try {
     console.log('[Login] Waiting for game exit...');
     
-    const response = await window.xivtc.backend.call('/api/game/wait-exit', {
+    const response = await window.xivtc.backend.call(`/api/game/wait-exit?launchId=${encodeURIComponent(launchId)}`, {
       method: 'GET'
     });
     
@@ -615,10 +626,6 @@ async function waitForGameExit() {
     }
   } catch (error) {
     console.error('[Login] Wait for exit error:', error);
-  } finally {
-    // Re-enable launch button
-    launchButton.disabled = false;
-    setButtonI18n(launchButton, 'button.launch');
   }
 }
 
@@ -628,16 +635,7 @@ async function waitForGameExit() {
 function showGameExitWarning(exitCode: number) {
   const message = i18n.t('login.game_exit_abnormal', { exitCode });
   
-  // Use native dialog if available, otherwise alert
-  if (window.xivtc && window.xivtc.showMessageBox) {
-    window.xivtc.showMessageBox({
-      type: 'warning',
-      title: i18n.t('login.game_exit_warning_title'),
-      message: message
-    });
-  } else {
-    alert(message);
-  }
+  void showAlert(message, { kind: 'warning', title: i18n.t('login.game_exit_warning_title') });
 }
 
 /**
@@ -1077,7 +1075,7 @@ function startEnvironmentInitialization() {
           if (data.errorMessageKey === 'error.rosetta_required') {
             showRosettaDialog();
           } else {
-            alert(errorMsg);
+            void showAlert(errorMsg, { kind: 'error' });
           }
           
           titleBarCard.classList.remove('progress-mode');
@@ -1269,7 +1267,7 @@ function showGameSetupDialog() {
         }
         
         if (!result.success) {
-          alert(i18n.t('login.game_setup.error_select'));
+          void showAlert(i18n.t('login.game_setup.error_select'), { kind: 'error' });
           return;
         }
         
@@ -1286,7 +1284,7 @@ function showGameSetupDialog() {
             translatedReason = i18n.t('login.game_setup.validation.missing_subdirs');
           }
           
-          alert(i18n.t('login.game_setup.error_invalid', { reason: translatedReason }));
+          void showAlert(i18n.t('login.game_setup.error_invalid', { reason: translatedReason }), { kind: 'warning' });
           return;
         }
         
@@ -1298,7 +1296,7 @@ function showGameSetupDialog() {
         
       } catch (error) {
         console.error('[GameSetup] Failed to select existing game:', error);
-        alert(i18n.t('login.game_setup.error_general'));
+        void showAlert(i18n.t('login.game_setup.error_general'), { kind: 'error' });
       }
     };
     
@@ -1315,7 +1313,7 @@ function showGameSetupDialog() {
         }
         
         if (!result.success) {
-          alert(i18n.t('login.game_setup.error_select'));
+          void showAlert(i18n.t('login.game_setup.error_select'), { kind: 'error' });
           return;
         }
         
@@ -1323,7 +1321,7 @@ function showGameSetupDialog() {
         const createResult = await window.xivtc.createDirectory(result.path);
         
         if (!createResult.success) {
-          alert(i18n.t('login.game_setup.error_create'));
+          void showAlert(i18n.t('login.game_setup.error_create'), { kind: 'error' });
           return;
         }
         
@@ -1335,7 +1333,7 @@ function showGameSetupDialog() {
       
     } catch (error) {
       console.error('[GameSetup] Failed to create game directory:', error);
-      alert(i18n.t('login.game_setup.error_general'));
+      void showAlert(i18n.t('login.game_setup.error_general'), { kind: 'error' });
     }
   };
   });

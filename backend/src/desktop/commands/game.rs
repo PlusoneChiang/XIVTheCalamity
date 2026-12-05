@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use reqwest::Url;
 use serde_json::{Value, json};
 use std::{
@@ -10,12 +10,13 @@ use xivthecalamity::{
     config, discord,
     game::{
         self,
-        process::{ffxiv_pid, find_ffxiv_pid},
+        process::{ffxiv_uses_installation, find_launched_game, launch_id},
         update,
     },
 };
 
 use super::{Desktop, Message, UpdateGuard, game_path, ok, unsupported};
+use crate::desktop::TrackedGame;
 
 pub(super) fn dispatch(
     state: &Desktop,
@@ -39,14 +40,23 @@ pub(super) fn dispatch(
             if let Some((_, path)) = url.query_pairs().find(|(k, _)| k == "gamePath") {
                 anyhow::ensure!(Path::new(path.as_ref()) == game, "遊戲目錄已變更");
             }
-            let mut child = state.child.lock().unwrap();
-            if let Some(existing) = child.as_mut() {
-                anyhow::ensure!(existing.try_wait()?.is_some(), "遊戲仍在執行");
-            }
-            anyhow::ensure!(ffxiv_pid().is_none(), "請先關閉執行中的 FFXIV");
-            let _guard = UpdateGuard::claim(&state.updating, "遊戲更新正在執行")?;
-            drop(child);
-            let result = update::install(&state.http, game, cancel, &mut *event);
+            let _guard = {
+                let _games = state.games.lock().unwrap();
+                UpdateGuard::claim(&state.updating, "遊戲更新正在執行")?
+            };
+            let result = update::install(
+                &state.http,
+                game,
+                cancel,
+                |installation| {
+                    anyhow::ensure!(
+                        !ffxiv_uses_installation(installation)?,
+                        "請先關閉正在使用這個遊戲目錄的 FFXIV"
+                    );
+                    Ok(())
+                },
+                &mut *event,
+            );
             if let Err(error) = result {
                 if cancel.load(Ordering::Acquire) {
                     event("cancelled", json!({"message":"已取消更新"}));
@@ -57,12 +67,8 @@ pub(super) fn dispatch(
             Value::Null
         }
         ("POST", "/api/game/launch" | "/api/game/fake-launch") => {
-            let mut child = state.child.lock().unwrap();
+            let mut games = state.games.lock().unwrap();
             anyhow::ensure!(!state.updating.load(Ordering::Acquire), "遊戲更新正在執行");
-            if let Some(existing) = child.as_mut() {
-                anyhow::ensure!(existing.try_wait()?.is_some(), "遊戲已在執行中");
-            }
-            anyhow::ensure!(ffxiv_pid().is_none(), "遊戲已在執行中");
             let config = state.current_config()?;
             let profile = config::active(root)?;
             let mut launch_config = config.clone();
@@ -77,21 +83,31 @@ pub(super) fn dispatch(
             {
                 let _ = discord::refresh_ipc_path(root);
             }
-            let mut launched = game::launch(game_path(&config)?, root, &launch_config, &request)?;
-            *child = None;
-            state.external_game_pid.store(0, Ordering::Release);
+            let launch_id = launch_id();
+            let mut launched = game::launch(
+                game_path(&config)?,
+                root,
+                &launch_config,
+                &request,
+                &launch_id,
+            )?;
             let entrypoint = launch_config["dalamud"]["enabled"].as_bool() == Some(true)
                 && launch_config["dalamud"]["useEntryPoint"]
                     .as_bool()
                     .unwrap_or(true);
             if entrypoint && cfg!(any(target_os = "macos", target_os = "windows")) {
+                let launcher_pid = launched.id();
                 let deadline = Instant::now() + Duration::from_secs(30);
                 let mut status = launched.try_wait()?;
+                let mut tracked = None;
                 while status.is_none()
                     && Instant::now() < deadline
                     && !cancel.load(Ordering::Acquire)
                 {
-                    std::thread::sleep(Duration::from_millis(100));
+                    if tracked.is_none() {
+                        tracked = find_launched_game(launcher_pid, &launch_id);
+                    }
+                    std::thread::sleep(Duration::from_millis(250));
                     status = launched.try_wait()?;
                 }
                 if status.is_none() {
@@ -108,55 +124,46 @@ pub(super) fn dispatch(
                 }
                 for _ in 0..10 {
                     anyhow::ensure!(!cancel.load(Ordering::Acquire), "已取消等待遊戲程序");
-                    if let Some(pid) = ffxiv_pid() {
-                        state.external_game_pid.store(pid, Ordering::Release);
-                        return Ok((200, ok(json!({"processId":pid}))));
+                    if let Some(process) =
+                        tracked.or_else(|| find_launched_game(launcher_pid, &launch_id))
+                    {
+                        let result = ok(json!({"processId":process.pid,"launchId":launch_id}));
+                        games.insert(launch_id, TrackedGame::External(process));
+                        return Ok((200, result));
                     }
                     std::thread::sleep(Duration::from_millis(500));
                 }
-                anyhow::ensure!(!cfg!(windows), "找不到 Dalamud 啟動的遊戲程序");
-                return Ok((200, ok(json!({"processId":0}))));
+                anyhow::bail!("無法辨認此次 Dalamud 啟動的遊戲程序");
             }
             let pid = launched.id();
-            *child = Some(launched);
-            ok(json!({"processId":pid}))
+            let result = ok(json!({"processId":pid,"launchId":launch_id}));
+            games.insert(launch_id, TrackedGame::Child(launched));
+            result
         }
         ("GET", "/api/game/status") => {
-            let mut child = state.child.lock().unwrap();
-            let tracked = if let Some(child) = child.as_mut() {
-                child.try_wait()?.is_none().then(|| child.id())
-            } else {
-                None
-            };
-            let expected = state.external_game_pid.load(Ordering::Acquire);
-            let process = tracked.or_else(|| find_ffxiv_pid(expected));
+            let mut games = state.games.lock().unwrap();
+            let process = games.values_mut().try_fold(None, |highest, game| {
+                let running = game.exit_code()?.is_none().then(|| game.pid());
+                Ok::<_, std::io::Error>(highest.max(running))
+            })?;
             ok(json!({"isRunning":process.is_some(),"processId":process}))
         }
         ("GET", "/api/game/wait-exit") => {
-            let mut exit = None;
-            let expected = state.external_game_pid.load(Ordering::Acquire);
+            let launch_id = url
+                .query_pairs()
+                .find_map(|(key, value)| (key == "launchId").then_some(value))
+                .context("缺少遊戲啟動識別碼")?;
             loop {
                 anyhow::ensure!(!cancel.load(Ordering::Acquire), "已取消等待遊戲結束");
-                let has_child = {
-                    let mut child = state.child.lock().unwrap();
-                    if let Some(existing) = child.as_mut()
-                        && let Some(status) = existing.try_wait()?
-                    {
-                        exit = Some(status.code().unwrap_or(-1));
-                        *child = None;
+                {
+                    let mut games = state.games.lock().unwrap();
+                    let tracked = games
+                        .get_mut(launch_id.as_ref())
+                        .context("找不到指定的遊戲啟動紀錄")?;
+                    if let Some(exit_code) = tracked.exit_code()? {
+                        games.remove(launch_id.as_ref());
+                        break ok(json!({"exitCode":exit_code}));
                     }
-                    child.is_some()
-                };
-                if !has_child && find_ffxiv_pid(expected).is_none() {
-                    if expected != 0 {
-                        let _ = state.external_game_pid.compare_exchange(
-                            expected,
-                            0,
-                            Ordering::AcqRel,
-                            Ordering::Relaxed,
-                        );
-                    }
-                    break ok(json!({"exitCode":exit.unwrap_or(0)}));
                 }
                 std::thread::sleep(Duration::from_millis(400));
             }

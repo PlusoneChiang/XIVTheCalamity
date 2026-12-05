@@ -1,3 +1,4 @@
+import { showAlert } from './notice.ts';
 import type { AppConfig, ConfigChanged } from './contracts.ts';
 import { Buffer } from 'buffer';
 import { ipcFetch, openEventStream } from './ipc.ts';
@@ -119,7 +120,7 @@ function installBridge() {
     },
     openExternal: async (url: string) => {
       const res = await apiCall('/api/shell/open-external', 'POST', { url });
-      if (res.status === 400 && res.data?.message) window.alert(res.data.message);
+      if (res.status === 400 && res.data?.message) await showAlert(res.data.message, { kind: 'error' });
       if (res.success && res.data) return res.data;
       return { success: false, message: res.error || res.statusText || 'Failed to open external link' };
     },
@@ -161,10 +162,6 @@ function installBridge() {
       const res = await apiCall('/api/app/validate-game-directory', 'POST', { url: path });
       if (res.success && res.data) return res.data;
       return { valid: false, reason: res.error || res.statusText || 'Failed to validate game directory' };
-    },
-    showMessageBox: async (options: { type?: string; title?: string; message?: string; detail?: string; buttons?: string[] }) => {
-      const res = await apiCall('/api/dialog/show-message-box', 'POST', options);
-      return res.data || { response: 0 };
     },
     events: {
       send: async (eventName: string, data: unknown) => {

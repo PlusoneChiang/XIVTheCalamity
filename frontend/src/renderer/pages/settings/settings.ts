@@ -1,9 +1,11 @@
+import { showAlert } from '../../utils/notice.ts';
 /**
  * Settings Page Logic
  */
 
 import { requireElement } from '../../utils/dom.ts';
-import type { AppConfig, GlobalConfig } from '../../utils/contracts.ts';
+import type { AppConfig, GameLaunchResult, GlobalConfig } from '../../utils/contracts.ts';
+import { handleApiResponse } from '../../utils/apiError.ts';
 import '../../utils/polyfill.ts';
 import i18n from '../../i18n/index.ts';
 import { applyTheme } from '../../utils/theme.ts';
@@ -502,7 +504,7 @@ function initGlobalTab() {
       }
     } catch (error) {
       console.error('[Settings] Failed to open log folder:', error);
-      alert(`${i18n.t('settings.general.open_log_failed')}\n${error instanceof Error ? error.message : String(error)}`);
+      void showAlert(`${i18n.t('settings.general.open_log_failed')}\n${error instanceof Error ? error.message : String(error)}`, { kind: 'error' });
     }
   });
 
@@ -525,7 +527,7 @@ function initGlobalTab() {
             translatedReason = i18n.t('login.game_setup.validation.missing_subdirs');
           }
           
-          alert(i18n.t('login.game_setup.error_invalid', { reason: translatedReason }));
+          void showAlert(i18n.t('login.game_setup.error_invalid', { reason: translatedReason }), { kind: 'warning' });
           return;
         }
         
@@ -555,7 +557,7 @@ function initGeneralTab() {
       const email = await getLastUsedAccount();
       
       if (!email) {
-        alert(i18n.t('settings.general.clear_otp_no_account'));
+        void showAlert(i18n.t('settings.general.clear_otp_no_account'), { kind: 'warning' });
         return;
       }
       
@@ -569,15 +571,15 @@ function initGeneralTab() {
       const success = await deleteOTPSecret(email);
       
       if (success) {
-        alert(i18n.t('settings.general.clear_otp_success', { email }));
+        void showAlert(i18n.t('settings.general.clear_otp_success', { email }));
         // 通知登入頁刷新帳號狀態
         window.xivtc.events.send('config-changed', {});
       } else {
-        alert(i18n.t('settings.general.clear_otp_not_found', { email }));
+        void showAlert(i18n.t('settings.general.clear_otp_not_found', { email }), { kind: 'warning' });
       }
     } catch (error) {
       console.error('[Settings] Failed to clear OTP secret:', error);
-      alert(i18n.t('settings.general.clear_otp_error'));
+      void showAlert(i18n.t('settings.general.clear_otp_error'), { kind: 'error' });
     }
   });
 
@@ -840,8 +842,6 @@ async function handleTestLaunch() {
   const button = requireElement<HTMLButtonElement>('#testLaunchButton');
   const originalText = button.textContent;
   const overlay = requireElement('#gameRunningOverlay');
-  const exitCodeDialog = requireElement('#exitCodeDialog');
-  const exitCodeMessage = requireElement('#exitCodeMessage');
   let launched = false;
   
   try {
@@ -857,8 +857,9 @@ async function handleTestLaunch() {
     });
     
     if (response.ok && response.data) {
+      const { launchId } = await handleApiResponse<GameLaunchResult>(response);
       launched = true;
-      const exitResponse = await window.xivtc.backend.call('/api/game/wait-exit', {
+      const exitResponse = await window.xivtc.backend.call(`/api/game/wait-exit?launchId=${encodeURIComponent(launchId)}`, {
         method: 'GET'
       });
       if (!exitResponse.ok || !exitResponse.data) {
@@ -870,20 +871,19 @@ async function handleTestLaunch() {
       
       // Check if exit code is abnormal (not 0 or 1)
       if (exitCode !== 0 && exitCode !== 1 && exitCode !== null) {
-        // Show exit code dialog
-        exitCodeMessage.textContent = i18n.t('settings.general.abnormal_exit', { code: exitCode }) 
-          || `遊戲異常結束，Exit Code: ${exitCode}`;
-        exitCodeDialog.style.display = 'flex';
+        void showAlert(i18n.t('settings.general.abnormal_exit', { code: exitCode }), {
+          kind: 'warning', title: i18n.t('settings.dalamud.game_exited')
+        });
       }
       
     } else {
       const errorMsg = response.data?.error?.message || response.data?.error || 'Unknown error';
       console.error('[Settings] Test launch failed:', errorMsg);
-      alert(i18n.t('settings.general.test_failed') + ': ' + errorMsg);
+      void showAlert(i18n.t('settings.general.test_failed') + ': ' + errorMsg, { kind: 'error' });
     }
   } catch (error) {
     console.error(launched ? '[Settings] Wait for exit error:' : '[Settings] Test launch exception:', error);
-    if (!launched) alert(i18n.t('settings.general.test_failed') + ': ' + (error instanceof Error ? error.message : String(error)));
+    if (!launched) void showAlert(i18n.t('settings.general.test_failed') + ': ' + (error instanceof Error ? error.message : String(error)), { kind: 'error' });
   } finally {
     overlay.style.display = 'none';
     button.disabled = false;
@@ -997,7 +997,7 @@ async function loadVersion() {
  * Show license dialog
  */
 function showLicense() {
-  alert('GPL v3.0 License\n\nSee LICENSE file for details.');
+  void showAlert('GPL v3.0 License\n\nSee LICENSE file for details.');
 }
 
 /**
@@ -1009,11 +1009,6 @@ function setupEventListeners() {
   requireElement('#cancelButton').addEventListener('click', async () => {
     await cleanupUnsavedProfiles();
     window.close();
-  });
-  
-  // Exit code dialog OK button
-  requireElement('#exitCodeOkButton').addEventListener('click', () => {
-    requireElement('#exitCodeDialog').style.display = 'none';
   });
   
   // Konami Code Dialog buttons
@@ -1565,12 +1560,12 @@ async function initProfileSection() {
       const name = nameInput.value.trim();
       const description = descInput.value.trim();
       if (!name) {
-        alert(i18n.getLocale() === 'en-US' ? "Please enter a profile name" : "請輸入設定檔名稱");
+        void showAlert(i18n.getLocale() === 'en-US' ? "Please enter a profile name" : "請輸入設定檔名稱", { kind: 'warning' });
         return;
       }
       const sanitized = name.replace(/[^a-zA-Z0-9_-]/g, '');
       if (!sanitized || sanitized !== name) {
-        alert(i18n.getLocale() === 'en-US' ? "Profile name must only contain alphanumeric characters, hyphens, or underscores" : "設定檔名稱僅限使用英數字、底線或減號");
+        void showAlert(i18n.getLocale() === 'en-US' ? "Profile name must only contain alphanumeric characters, hyphens, or underscores" : "設定檔名稱僅限使用英數字、底線或減號", { kind: 'warning' });
         return;
       }
       modal.style.display = 'none';

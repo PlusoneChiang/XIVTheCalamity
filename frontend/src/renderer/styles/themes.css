@@ -21,6 +21,7 @@
   --news-scheme: dark;
 
   --color-text:          rgba(255, 255, 255, 0.95);
+  --notice-bg:           #25252b;
   --color-text-muted:    rgba(255, 255, 255, 0.65);
   --color-text-faint:    rgba(255, 255, 255, 0.40);
   --color-bg-overlay:    rgba(0, 0, 0, 0.50);
@@ -48,6 +49,7 @@ html[data-theme="light"] {
   --news-scheme: light;
 
   --color-text:          #1a1a2e;
+  --notice-bg:           #f7f9fc;
   --color-text-muted:    rgba(26, 26, 46, 0.65);
   --color-text-faint:    rgba(26, 26, 46, 0.40);
   --color-bg-overlay:    rgba(220, 228, 240, 0.75);
@@ -61,6 +63,7 @@ html[data-theme="light"] {
 
 /* Valentine */
 html[data-theme="valentine"] {
+  --notice-bg:           #3b262e;
   /* 本機公告卡片使用對應主題的高對比配色。 */
   --news-bg: #fff2f5;
   --news-text: #58333f;
@@ -89,6 +92,79 @@ html[data-theme="valentine"] {
 /* ================================================================
  * SHARED RULES: apply to BOTH pages
  * ================================================================ */
+
+.notice-dialog {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  width: min(420px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: 24px;
+  margin: auto;
+  overflow: auto;
+  border: 1px solid var(--color-btn-secondary-border);
+  border-radius: 16px;
+  background: var(--notice-bg);
+  color: var(--color-text);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35);
+}
+
+.notice-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.notice-dialog[data-kind="notice"] { --notice-accent: #8cbfff; }
+.notice-dialog[data-kind="warning"] { --notice-accent: #f7bd66; }
+.notice-dialog[data-kind="error"] { --notice-accent: #f99aa6; }
+html[data-theme="light"] .notice-dialog[data-kind="notice"] { --notice-accent: #2458a5; }
+html[data-theme="light"] .notice-dialog[data-kind="warning"] { --notice-accent: #8c5100; }
+html[data-theme="light"] .notice-dialog[data-kind="error"] { --notice-accent: #a32743; }
+
+.notice-dialog h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  font-size: 1.125rem;
+}
+
+.notice-dialog-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 26px;
+  height: 26px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  color: var(--notice-accent);
+  font-size: 0.95rem;
+}
+
+.notice-dialog p {
+  margin: 0;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.notice-dialog form {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+.notice-dialog button {
+  padding: 8px 20px;
+  border: 1px solid var(--color-btn-secondary-border);
+  border-radius: 8px;
+  background: var(--color-btn-secondary-bg);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.notice-dialog button:hover {
+  background: var(--color-btn-secondary-border);
+}
 
 /* Semantic buttons always keep white text, regardless of theme */
 html[data-theme] .btn-primary,

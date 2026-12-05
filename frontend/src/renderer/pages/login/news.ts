@@ -1,3 +1,4 @@
+import { showAlert } from '../../utils/notice.ts';
 import { ipcFetch } from '../../utils/ipc.ts';
 import i18n from '../../i18n/index.ts';
 
@@ -46,7 +47,7 @@ async function openNews(url: string) {
     if (!response.ok) throw new Error(`News window request failed (${response.status})`);
   } catch (error) {
     console.error('[News] Unable to open the news window:', error);
-    window.alert(i18n.locale === 'en-US' ? 'Unable to open the news window.' : '無法開啟新聞視窗。');
+    void showAlert(i18n.locale === 'en-US' ? 'Unable to open the news window.' : '無法開啟新聞視窗。', { kind: 'error' });
   }
 }
 

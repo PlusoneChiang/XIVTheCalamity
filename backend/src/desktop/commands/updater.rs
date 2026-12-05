@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 use tauri::{Manager, PackageInfo, Url, WebviewWindow};
 use tauri_plugin_updater::UpdaterExt;
-use xivthecalamity::{config, game::process::ffxiv_pid};
+use xivthecalamity::config;
 
 use super::{Desktop, UpdateGuard, ok, restart_after_response, unsupported};
 
@@ -161,11 +161,10 @@ pub(super) fn dispatch(
             let pending = state.launcher_update.lock().unwrap();
             let (update, bytes) = pending.as_ref().context("請先檢查啟動器更新。")?;
             let bytes = bytes.as_ref().context("請先下載啟動器更新。")?;
-            let mut child = state.child.lock().unwrap();
-            if let Some(existing) = child.as_mut() {
-                anyhow::ensure!(existing.try_wait()?.is_some(), "請先關閉執行中的 FFXIV");
+            let mut games = state.games.lock().unwrap();
+            for game in games.values_mut() {
+                anyhow::ensure!(game.exit_code()?.is_some(), "請先關閉此啟動器啟動的 FFXIV");
             }
-            anyhow::ensure!(ffxiv_pid().is_none(), "請先關閉執行中的 FFXIV");
             let _guard = UpdateGuard::claim(&state.updating, "遊戲更新正在執行")?;
             update.install(bytes)?;
             restart_after_response(window.app_handle())?;
