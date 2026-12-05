@@ -1,5 +1,14 @@
 # Release Notes
 
+## v3.0.1
+#### 🇹🇼 zh-TW
+- 修正遊戲程序監控邏輯。
+- 視覺樣式微調。
+
+#### 🇺🇸 English
+- Fixed how the launcher tracks game processes.
+- Made minor visual adjustments.
+
 ## v3.0.0
 #### 🇹🇼 zh-TW
 - 使用 Rust + Tauri 重新實作啟動器，改善效能。
