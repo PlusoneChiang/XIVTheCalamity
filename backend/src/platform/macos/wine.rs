@@ -115,7 +115,7 @@ fn build_macos(
     Ok(command)
 }
 
-pub(super) fn wine_root(data_dir: &Path) -> PathBuf {
+pub(in crate::platform) fn wine_root(data_dir: &Path) -> PathBuf {
     let installed = data_dir.join("wine");
     if installed.join("bin").is_dir() {
         return installed;

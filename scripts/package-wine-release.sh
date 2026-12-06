@@ -1,22 +1,22 @@
 #!/bin/bash
 # Package Wine runtime for GitHub Release distribution.
-# Copies wine/ to a temp directory, applies override DLLs, re-signs binaries,
-# and creates a tar.xz archive.
+# Packages a single runtime directory as a tar.xz archive.
 #
 # Usage:
 #   ./scripts/package-wine-release.sh [version]
 #
 # Example:
 #   ./scripts/package-wine-release.sh v2026.01.24
+#   WINE_DIR="$PWD/wine/arm64ec" ./scripts/package-wine-release.sh v2026.01.24
 #
 # Prerequisites:
-#   Run your Wine build script first to produce wine/ runtime.
-#   Set CSC_NAME for Developer ID signing.
+#   Build the runtime first. The default source is wine/x86_64.
+#   Set CSC_NAME for x86_64 Developer ID signing.
 
 set -e
 
 PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-WINE_DIR="$PROJECT_ROOT/wine"
+WINE_DIR="${WINE_DIR:-$PROJECT_ROOT/wine/x86_64}"
 OUTPUT_DIR="$PROJECT_ROOT/Release"
 OVERRIDES_DIR="$PROJECT_ROOT/wine-builder/overrides/lib"
 ENTITLEMENTS_PATH="$PROJECT_ROOT/frontend/build/entitlements.mac.plist"
@@ -24,16 +24,6 @@ ENTITLEMENTS_PATH="$PROJECT_ROOT/frontend/build/entitlements.mac.plist"
 if [ ! -d "$WINE_DIR/bin" ] || [ ! -f "$WINE_DIR/bin/wine" ]; then
   echo "❌ Wine not found at $WINE_DIR"
   echo "   Please build Wine first with wine-builder/build.sh"
-  exit 1
-fi
-
-if [ -z "${CSC_NAME:-}" ]; then
-  echo "❌ CSC_NAME is required for Wine signing in package step."
-  exit 1
-fi
-
-if [ ! -f "$ENTITLEMENTS_PATH" ]; then
-  echo "❌ Entitlements not found at $ENTITLEMENTS_PATH"
   exit 1
 fi
 
@@ -50,15 +40,26 @@ else
 fi
 
 # Detect architecture from wine binary
-ARCH=$(file "$WINE_DIR/bin/wine" | grep -o 'x86_64\|arm64')
-if [ -z "$ARCH" ]; then
+ARCH=$(file -bL "$WINE_DIR/bin/wine" | grep -o 'x86_64\|arm64' || true)
+if [ "$ARCH" != x86_64 ] && [ "$ARCH" != arm64 ]; then
   echo "❌ Could not detect Wine architecture"
   exit 1
+fi
+if [ "$ARCH" = x86_64 ]; then
+  if [ -z "${CSC_NAME:-}" ]; then
+    echo "❌ CSC_NAME is required for Wine signing in package step."
+    exit 1
+  fi
+  if [ ! -f "$ENTITLEMENTS_PATH" ]; then
+    echo "❌ Entitlements not found at $ENTITLEMENTS_PATH"
+    exit 1
+  fi
 fi
 
 ARCHIVE_NAME="wine-macos-${ARCH}-${VERSION}.tar.xz"
 TEMP_DIR=$(mktemp -d)
 TEMP_WINE="$TEMP_DIR/wine"
+trap 'rm -rf "$TEMP_DIR"' EXIT
 
 echo "📦 Packaging Wine for GitHub Release"
 echo "   Version:  $VERSION"
@@ -69,7 +70,7 @@ echo ""
 
 # Step 1: Copy to temp directory
 echo "📋 Copying Wine to temp directory..."
-cp -R "$WINE_DIR" "$TEMP_WINE"
+ditto "$WINE_DIR" "$TEMP_WINE"
 chmod -R u+w "$TEMP_WINE"
 # Remove macOS metadata
 find "$TEMP_WINE" -name ".DS_Store" -delete 2>/dev/null || true
@@ -84,11 +85,17 @@ find "$TEMP_WINE" -name "._*" -delete 2>/dev/null || true
 #   echo "⚠️  Override directory not found: $OVERRIDES_DIR (skip)"
 # fi
 
-# Step 1.6: Re-sign Wine binaries after overrides
-echo "🔐 Re-signing Wine binaries..."
-CPU_COUNT=$(sysctl -n hw.ncpu 2>/dev/null || echo 4)
-find "$TEMP_WINE" -type f \( -name "*.dylib" -o -name "*.so" -o -perm -111 \) -print0 \
-  | xargs -0 -P "$CPU_COUNT" -n 1 /bin/sh -c 'codesign --force --timestamp=none --options runtime --entitlements "'"$ENTITLEMENTS_PATH"'" --sign "'"$CSC_NAME"'" "$0"'
+if [ "$ARCH" = arm64 ]; then
+  # Preserve the loader's provisioning profile, entitlements, and bundle signature.
+  ARM_UNIX_DIR="$TEMP_WINE/lib/wine/aarch64-unix"
+  codesign --verify --strict "$ARM_UNIX_DIR/wine.app" "$TEMP_WINE/bin/wine" \
+    "$TEMP_WINE/bin/wineserver" "$ARM_UNIX_DIR"/*.so
+else
+  echo "🔐 Re-signing Wine binaries..."
+  CPU_COUNT=$(sysctl -n hw.ncpu 2>/dev/null || echo 4)
+  find "$TEMP_WINE" -type f \( -name "*.dylib" -o -name "*.so" -o -perm -111 \) -print0 \
+    | xargs -0 -P "$CPU_COUNT" -n 1 /bin/sh -c 'codesign --force --timestamp=none --options runtime --entitlements "'"$ENTITLEMENTS_PATH"'" --sign "'"$CSC_NAME"'" "$0"'
+fi
 
 # Step 1.7: Verify Wine binaries are signed before packaging
 echo "🔏 Verifying Wine code signatures..."
@@ -112,7 +119,6 @@ if [ "$VERIFY_FAILED" -eq 1 ]; then
   echo ""
   echo "❌ One or more Wine binaries are not signed with a Developer ID."
   echo "   Please run scripts/build-winecx-and-signing.sh (with CSC_NAME set) first."
-  rm -rf "$TEMP_DIR"
   exit 1
 fi
 
@@ -132,9 +138,6 @@ echo "   Archive size: $ARCHIVE_SIZE"
 CHECKSUM=$(shasum -a 256 "$OUTPUT_DIR/$ARCHIVE_NAME" | awk '{print $1}')
 echo "$CHECKSUM  $ARCHIVE_NAME" > "$OUTPUT_DIR/$ARCHIVE_NAME.sha256"
 echo "   SHA256: $CHECKSUM"
-
-# Cleanup
-rm -rf "$TEMP_DIR"
 
 echo ""
 echo "✅ Package complete: $OUTPUT_DIR/$ARCHIVE_NAME"

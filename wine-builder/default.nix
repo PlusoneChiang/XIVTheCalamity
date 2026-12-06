@@ -1,10 +1,5 @@
 { 
-  pkgs ? import (fetchTarball {
-    url = "https://github.com/NixOS/nixpkgs/archive/b6426c549d0994c662f0a26e1a2ad1663e865f9c.tar.gz";
-    sha256 = "0xxxdzkd6a39528wsrizfmgwbz6rh2z485rwgh32ixixdvfqpw6s";
-  }) {
-    system = "x86_64-darwin";
-  },
+  pkgs ? import ./nixpkgs.nix "x86_64-darwin",
   pkgsCross ? pkgs.pkgsCross,
   darwinMinVersion ? "13.5"
 }:
@@ -91,16 +86,7 @@ pkgs.stdenv.mkDerivation rec {
     pkgs.gst_all_1.gst-plugins-base
     pkgs.gst_all_1.gst-plugins-good
     pkgs.gst_all_1.gst-plugins-bad
-    # Use gst-libav with minimal FFmpeg (only decoders, no video encoders)
-    (pkgs.gst_all_1.gst-libav.override {
-      ffmpeg-headless = pkgs.ffmpeg-headless.override {
-        # Disable video encoder libraries (we only need decoders for WMV playback)
-        withX264 = false;    # H.264 encoder
-        withX265 = false;    # H.265/HEVC encoder
-        withAom = false;     # AV1 encoder
-        withSvtav1 = false;  # SVT-AV1 encoder
-      };
-    })
+    (import ./gst-libav.nix pkgs)
   ] ++
   map addDarwinDepsRecursive
   [

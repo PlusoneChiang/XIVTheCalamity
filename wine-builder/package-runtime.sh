@@ -4,13 +4,13 @@
 
 nixResult="result"
 sourceDir="$nixResult/nix/store"
-targetDir="../wine"
+targetDir="../wine/x86_64"
 overridesDir="overrides"
 receipt="packaged-nix-output"
 
 if [[ ! -d $sourceDir ]]; then
     echo "warning: Nix build did not succeed. No runtime to package."
-    [ -d "$targetDir" ] && exit 0
+    [ -f "$targetDir/lib/wine/x86_64-unix/ntdll.so" ] && exit 0
     echo "error: No existing wine package found. Please build Wine first."
     exit 1
 fi
@@ -22,7 +22,7 @@ fi
 
 nixResultTarget=$(readlink "$nixResult")
 
-if [[ -e "$receipt" && -d "$targetDir" ]]; then
+if [[ -e "$receipt" && -f "$targetDir/lib/wine/x86_64-unix/ntdll.so" ]]; then
   current_content=$(<"$receipt")
   if [[ "$current_content" == "$nixResultTarget" ]]; then
     echo "note: The last built wine package matches the current one. No changes made."
@@ -36,10 +36,10 @@ echo "note: Packaging wine with minimal GStreamer plugins..."
 
 subDir=$(find $sourceDir -type d -mindepth 1 -maxdepth 1 | head -n 1)
 
-rm -rf $targetDir
-mkdir -p $targetDir
-cp -R "$subDir/"* $targetDir
-chmod -R u+w $targetDir
+rm -rf "$targetDir"
+mkdir -p "$targetDir"
+cp -R "$subDir/"* "$targetDir"
+chmod -R u+w "$targetDir"
 # ARM64／WineD3D 實驗暫停套用外部 overrides。
 # rsync -a "$overridesDir/lib" $targetDir
 

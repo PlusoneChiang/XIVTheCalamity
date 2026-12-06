@@ -4,7 +4,7 @@
 set -e
 
 PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-WINE_DIR="${WINE_DIR:-$PROJECT_ROOT/wine}"
+WINE_DIR="${WINE_DIR:-$PROJECT_ROOT/wine/x86_64}"
 WINE_BUILDER_DIR="$PROJECT_ROOT/wine-builder"
 ENTITLEMENTS_PATH="$PROJECT_ROOT/frontend/build/entitlements.mac.plist"
 SIGNED_FLAG="$WINE_DIR/.signed"
@@ -29,12 +29,12 @@ cd "$WINE_BUILDER_DIR"
 ./build.sh
 cd "$PROJECT_ROOT"
 
-if [ ! -d "$WINE_DIR" ]; then
-  echo "❌ Wine build output not found at $WINE_DIR"
+if [ ! -f "$WINE_DIR/lib/wine/x86_64-unix/ntdll.so" ]; then
+  echo "❌ x86_64 Wine build output not found at $WINE_DIR"
   exit 1
 fi
 
-# 先讓 Nix 與封裝流程判斷是否需更新，避免舊簽章標記略過新的建置設定。
+# Check the signing marker after Nix has updated the runtime.
 if [ -f "$SIGNED_FLAG" ]; then
   echo "✅ Wine is already signed ($SIGNED_FLAG exists)."
   exit 0
@@ -50,4 +50,4 @@ find "$WINE_DIR" -type f \( -name "*.dylib" -o -name "*.so" -o -perm -111 \) -pr
   | xargs -0 -P "$CPU_COUNT" -n 1 /bin/sh -c 'echo "[Wine Sign] $0"; codesign --force --timestamp=none --options runtime --entitlements "'"$ENTITLEMENTS_PATH"'" --sign "'"$CSC_NAME"'" "$0"'
 
 touch "$SIGNED_FLAG"
-echo "✅ Wine build + signing complete."
+echo "✅ Wine build + signing complete at $WINE_DIR."

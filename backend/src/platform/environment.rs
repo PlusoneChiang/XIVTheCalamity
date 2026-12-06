@@ -120,6 +120,15 @@ pub fn initialize(
                 if runtime_changed || !prefix.join("drive_c").is_dir() {
                     initialize_prefix(&data_dir, &prefix, config, cancelled)?;
                 }
+                // Wineboot can exit before wineserver saves the registry files.
+                run_command(
+                    Command::new(super::macos::wine::wine_root(&data_dir).join("bin/wineserver"))
+                        .arg("-w")
+                        .env("WINEPREFIX", &prefix),
+                    cancelled,
+                    Duration::from_secs(30),
+                )
+                .context("等待 Wine 儲存登錄檔失敗。")?;
                 configure_initial_registry(&prefix)?;
                 install_resources(client, &prefix, cancelled, emit)?;
                 if let Err(error) = ensure_d3dcompiler_link(&data_dir, &prefix) {
