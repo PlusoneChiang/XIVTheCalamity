@@ -31,8 +31,8 @@
             <div>
               <div class="checkbox-group">
                 <label>
-                  <input type="checkbox" id="debugLogging">
-                  <span data-i18n="settings.general.debug">Debug 記錄</span>
+                  <input type="checkbox" id="testMode">
+                  <span data-i18n="settings.general.test_mode">測試模式</span>
                 </label>
               </div>
               <button id="openLogPathButton" class="btn btn-secondary btn-sm" data-i18n="settings.general.open_log">開啟</button>
@@ -141,6 +141,39 @@
 
       <!-- Wine Tab -->
       <div id="tab-wine" class="tab-content">
+        <div class="settings-section platform-darwin">
+          <h2 data-i18n="settings.wine.environment">環境設定</h2>
+          <div class="form-group wine-environment-fields">
+            <div class="full-width wine-runtime-row">
+              <div class="wine-runtime-field">
+                <label for="wineRuntime" data-i18n="settings.wine.runtime">Wine 版本</label>
+                <select id="wineRuntime" aria-describedby="wineRuntimeDetails wineRuntimeHelp" disabled>
+                  <option value="winecx-11.17" data-i18n="settings.wine.runtime_stable" data-arch="x86_64" data-release="v2026.09.16" data-details="settings.wine.runtime_stable_details">winecx 11.17</option>
+                  <option value="winecx-12.0-rc1-x86_64" data-i18n="settings.wine.runtime_x86" data-arch="x86_64" data-release="v2026.12.07-12.0.rc.1" data-details="settings.wine.runtime_x86_details">winecx 12.0 RC1 (x86_64) · 實驗性</option>
+                  <option value="winecx-12.0-rc1-arm64ec" data-i18n="settings.wine.runtime_arm" data-arch="ARM64EC" data-release="v2026.12.07-12.0.rc.1" data-details="settings.wine.runtime_arm_details">winecx 12.0 RC1 (ARM64EC) · 實驗性</option>
+                </select>
+                <p id="wineRuntimeHelp" class="help-text" data-i18n="settings.wine.runtime_help">儲存或套用版本變更後，啟動器會下載所選版本並重建 Wine Prefix。遊戲執行中時，會等到遊戲關閉。</p>
+                <p id="wineRuntimeLocked" class="help-text" data-i18n="settings.wine.runtime_locked">請在全域設定勾選測試模式，以切換 Wine 版本。</p>
+              </div>
+              <dl id="wineRuntimeDetails" class="wine-runtime-details" aria-live="polite">
+                <dt data-i18n="settings.wine.runtime_architecture">架構</dt>
+                <dd id="wineRuntimeArchitecture">x86_64</dd>
+                <dt data-i18n="settings.wine.runtime_release">版本</dt>
+                <dd id="wineRuntimeRelease">v2026.09.16</dd>
+                <dt data-i18n="settings.wine.runtime_description">說明</dt>
+                <dd id="wineRuntimeDescription" data-i18n="settings.wine.runtime_stable_details">winecx 11.17 穩定版本，包含 DXMT。</dd>
+              </dl>
+            </div>
+            <div id="gameModeLoaderGroup" class="full-width hidden">
+              <label>
+                <input type="checkbox" id="gameModeLoaderEnabled" aria-describedby="gameModeLoaderHelp">
+                <span data-i18n="settings.wine.game_mode_loader">啟用 Game Mode Loader</span>
+              </label>
+              <p id="gameModeLoaderHelp" class="help-text" data-i18n="settings.wine.game_mode_loader_help">只有啟用 Loader 且遊戲進入 macOS 原生全螢幕時，Game Mode 才會啟用。設定於下次啟動遊戲時生效。</p>
+            </div>
+          </div>
+        </div>
+
         <div class="settings-section">
           <h2 data-i18n="settings.wine.graphics">圖形設定</h2>
           <div class="form-group">
@@ -184,13 +217,6 @@
               <label for="maxFramerate" data-i18n="settings.wine.max_framerate">最高幀率</label>
               <input type="number" id="maxFramerate" min="30" max="240" step="10" value="60">
               <p class="help-text" data-i18n="settings.wine.max_framerate_help">限制最高 FPS (30-240)</p>
-            </div>
-            <div id="gameModeLoaderGroup" class="full-width platform-darwin hidden">
-              <label>
-                <input type="checkbox" id="gameModeLoaderEnabled" aria-describedby="gameModeLoaderHelp">
-                <span data-i18n="settings.wine.game_mode_loader">啟用 Game Mode Loader</span>
-              </label>
-              <p id="gameModeLoaderHelp" class="help-text" data-i18n="settings.wine.game_mode_loader_help">只有啟用 Loader 且遊戲進入 macOS 原生全螢幕時，Game Mode 才會啟用。設定於下次啟動遊戲時生效。</p>
             </div>
           </div>
         </div>
@@ -427,7 +453,7 @@
             </div>
             <div class="debug-only" id="useLatestPreReleaseGroup">
               <label>
-                <input type="checkbox" id="useLatestPreRelease">
+                <input type="checkbox" id="useLatestPreRelease" disabled>
                 <span data-i18n="settings.dalamud.use_prerelease">使用最新 Pre-release 版本</span>
               </label>
               <p class="help-text" data-i18n="settings.dalamud.use_prerelease_help">從 GitHub Releases 自動取得最新 pre-release 版本，無 pre-release 時 fallback 至最新 stable</p>

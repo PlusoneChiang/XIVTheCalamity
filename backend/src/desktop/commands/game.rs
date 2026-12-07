@@ -69,7 +69,13 @@ pub(super) fn dispatch(
         ("POST", "/api/game/launch" | "/api/game/fake-launch") => {
             let mut games = state.games.lock().unwrap();
             anyhow::ensure!(!state.updating.load(Ordering::Acquire), "遊戲更新正在執行");
+            anyhow::ensure!(
+                !state.environment_preparing.load(Ordering::Acquire),
+                "遊戲環境正在準備"
+            );
             let config = state.current_config()?;
+            #[cfg(target_os = "macos")]
+            xivthecalamity::platform::environment::ensure_wine_ready(root, &config)?;
             let profile = config::active(root)?;
             let mut launch_config = config.clone();
             launch_config["activeProfile"] = json!(profile);

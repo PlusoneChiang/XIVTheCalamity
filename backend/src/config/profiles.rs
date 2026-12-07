@@ -84,7 +84,7 @@ fn copy_profile_data(source: &Path, destination: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn profiles(root: &Path) -> Result<Value> {
+pub(super) fn profile_names(root: &Path) -> Result<Vec<String>> {
     let mut names = vec!["default".to_owned()];
     match fs::read_dir(root.join("profiles")) {
         Ok(entries) => {
@@ -103,8 +103,12 @@ pub fn profiles(root: &Path) -> Result<Value> {
         Err(error) => return Err(error.into()),
     }
     names[1..].sort();
+    Ok(names)
+}
+
+pub fn profiles(root: &Path) -> Result<Value> {
     let mut profiles = Vec::new();
-    for name in names {
+    for name in profile_names(root)? {
         profiles.push(json!({"name":name,"description":load(root, &name)?["launcher"]["description"].as_str().unwrap_or("")}));
     }
     Ok(json!({"active":active(root)?,"profiles":profiles}))

@@ -132,6 +132,10 @@ async function init() {
   if (window.xivtc.events) {
     window.xivtc.events.on('config-changed', async (data: ConfigChanged) => {
       console.log('[Login] Received config-changed event:', data);
+      if (data.wineRuntimePending) {
+        wineRuntimePending = true;
+        if (environmentStartupReached) void prepareSelectedEnvironment();
+      }
       handleConfigChanged(data);
       // 處理 Dalamud 設定變更
       if (data.dalamudEnabledChanged !== undefined) {
@@ -183,30 +187,8 @@ async function init() {
   // Step 2: Check game directory setup (blocking - waits for dialog if needed)
   await checkGameDirectorySetup();
   
-  // Step 3: Environment initialization (Wine download + prefix)
-  console.log('[Login] Starting environment initialization...');
-  await startEnvironmentInitialization();
-  if (!isEnvironmentInitialized) {
-    return;
-  }
-  
-  // Step 4: Game version check
-  console.log('[Login] Starting game update check...');
-  try {
-    await startBackgroundUpdate();
-  } catch (err) {
-    console.error('[Login] Game update check failed:', err);
-  }
-  
-  // Step 5: Dalamud check
-  console.log('[Login] Starting Dalamud update check...');
-  try {
-    await startDalamudUpdate();
-  } catch (err) {
-    console.error('[Login] Dalamud update check failed:', err);
-  }
-  
-  console.log('[Login] All initialization checks complete');
+  environmentStartupReached = true;
+  await prepareSelectedEnvironment();
   
   // Cleanup on page unload
   window.addEventListener('beforeunload', () => {
@@ -541,7 +523,7 @@ async function handleLaunchGame() {
     return;
   }
   
-  if (!isEnvironmentInitialized) {
+  if (!isEnvironmentInitialized || isInitializing || wineRuntimePending) {
     showError(i18n.t('login.env_not_ready'));
     return;
   }
@@ -592,8 +574,12 @@ async function handleLaunchGame() {
   } finally {
     if (currentLaunch === attempt) {
       currentLaunch = undefined;
-      launchButton.disabled = false;
-      setButtonI18n(launchButton, 'button.launch');
+      if (wineRuntimePending) {
+        void prepareSelectedEnvironment();
+      } else {
+        launchButton.disabled = false;
+        setButtonI18n(launchButton, 'button.launch');
+      }
     }
   }
 }
@@ -897,6 +883,36 @@ function getErrorMessage(error: unknown) {
  */
 let isEnvironmentInitialized = false;
 let isInitializing = false;
+let wineRuntimePending = false;
+let environmentStartupReached = false;
+let startupUpdateChecksStarted = false;
+
+async function prepareSelectedEnvironment() {
+  if (isInitializing || currentLaunch) return;
+  do {
+    if (wineRuntimePending) isEnvironmentInitialized = false;
+    wineRuntimePending = false;
+    await startEnvironmentInitialization();
+  } while (wineRuntimePending);
+  if (!isEnvironmentInitialized) return;
+
+  if (!startupUpdateChecksStarted) {
+    startupUpdateChecksStarted = true;
+    try {
+      await startBackgroundUpdate();
+    } catch (err) {
+      console.error('[Login] Game update check failed:', err);
+    }
+    try {
+      await startDalamudUpdate();
+    } catch (err) {
+      console.error('[Login] Dalamud update check failed:', err);
+    }
+  }
+  if (currentState === 'success' && !currentLaunch && isEnvironmentInitialized) {
+    setLoginState('success');
+  }
+}
 
 function startEnvironmentInitialization() {
   return new Promise<void>((resolve) => {
@@ -948,8 +964,9 @@ function startEnvironmentInitialization() {
     settingsBtn: !!settingsBtn
   });
   
-  // Keep launch button and settings button disabled
+  // Keep launch and settings disabled while the environment is changing.
   launchButton.disabled = true;
+  settingsBtn.disabled = true;
   setButtonI18n(launchButton, 'login.preparing');
   
   // Switch to progress mode
@@ -1069,7 +1086,7 @@ function startEnvironmentInitialization() {
                 const errorParams = data.params ?? data.extraData ?? data.errorParams;
                 return errorParams ? i18n.t(data.errorMessageKey, errorParams) : i18n.t(data.errorMessageKey);
               })())
-            : i18n.t('error.unknown');
+            : (data.message || i18n.t('error.unknown'));
           
           showError(errorMsg);
           if (data.errorMessageKey === 'error.rosetta_required') {
@@ -1102,6 +1119,7 @@ function startEnvironmentInitialization() {
     });
   
     eventSource.onerror = (err) => {
+      if (!isInitializing) return;
       console.error('[ENV-INIT] !! EventSource onerror triggered');
       console.error('[ENV-INIT] Error object:', err);
       console.error('[ENV-INIT] EventSource readyState:', eventSource.readyState);
@@ -1141,6 +1159,7 @@ function startEnvironmentInitialization() {
     console.error('[ENV-INIT] !! EXCEPTION creating EventSource:', err);
     showError(i18n.t('login.connection_failed'));
     isInitializing = false;
+    settingsBtn.disabled = false;
     resolve();
   }
   });

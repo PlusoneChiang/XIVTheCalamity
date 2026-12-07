@@ -21,6 +21,7 @@ export type LauncherConfig = {
 };
 
 export type WineConfig = {
+  runtime?: string;
   metalFxSpatialEnabled?: boolean;
   metalFxSpatialFactor?: number;
   metal3PerformanceOverlay?: boolean;
@@ -81,6 +82,7 @@ export type AppConfig = {
 
 export type ConfigChanged = {
   gamePathChanged?: boolean;
+  wineRuntimePending?: boolean;
   newGamePath?: string;
   dalamudEnabledChanged?: boolean;
 };

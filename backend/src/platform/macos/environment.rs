@@ -12,32 +12,120 @@ use reqwest::blocking::Client;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+use crate::config::{WINE_RC_ARM64EC, WINE_RC_X86_64, wine_runtime_id};
 use crate::platform::environment::{
-    check_cancelled, find_runtime, install_staged, progress, with_archive,
+    EnvironmentError, check_cancelled, find_runtime, install_staged, progress, with_archive,
 };
+
+pub(in crate::platform) struct WineRuntime {
+    version: &'static str,
+    pub arm64ec: bool,
+    marker: &'static str,
+}
+
+impl WineRuntime {
+    pub fn selected(config: &Value) -> Self {
+        const RC: &str = "v2026.12.07-12.0.rc.1";
+        let (version, arm64ec, marker) = match wine_runtime_id(&config["wine"]) {
+            WINE_RC_X86_64 => (RC, false, WINE_RC_X86_64),
+            WINE_RC_ARM64EC => (RC, true, WINE_RC_ARM64EC),
+            _ => ("v2026.09.16", false, "v2026.09.16"),
+        };
+        Self {
+            version,
+            arm64ec,
+            marker,
+        }
+    }
+
+    fn windows_dir(&self, wine: &Path) -> std::path::PathBuf {
+        wine.join(if self.arm64ec {
+            "lib/wine/aarch64-windows"
+        } else {
+            "lib/wine/x86_64-windows"
+        })
+    }
+
+    fn archive(&self) -> (String, String) {
+        let arch = if self.arm64ec { "arm64ec" } else { "x86_64" };
+        let name = format!("wine-macos-{arch}-{}.tar.xz", self.version);
+        let url = format!(
+            "https://github.com/PlusoneChiang/winecx/releases/download/{}/{name}",
+            self.version
+        );
+        (name, url)
+    }
+
+    pub fn check_host(&self) -> Result<()> {
+        if self.arm64ec {
+            let supported = cfg!(target_arch = "aarch64")
+                && Command::new("/usr/bin/sw_vers")
+                    .arg("-productVersion")
+                    .output()
+                    .is_ok_and(|output| {
+                        output.status.success() && supports_arm64ec(&output.stdout)
+                    });
+            ensure!(
+                supported,
+                EnvironmentError {
+                    code: "WINE_ARM64EC_UNSUPPORTED",
+                    key: "error.wine_arm64ec_unsupported",
+                }
+            );
+        } else {
+            ensure!(
+                super::super::environment::rosetta_available(),
+                EnvironmentError {
+                    code: "ROSETTA_REQUIRED",
+                    key: "error.rosetta_required",
+                }
+            );
+        }
+        Ok(())
+    }
+
+    pub fn is_installed(&self, wine: &Path) -> bool {
+        wine.join("bin/wine").is_file()
+            && self.has_marker(wine)
+            && self.windows_dir(wine).join("ntdll.dll").is_file()
+    }
+
+    pub fn has_marker(&self, path: &Path) -> bool {
+        fs::read_to_string(path.join(".wine-version"))
+            .is_ok_and(|marker| marker.trim() == self.marker)
+    }
+
+    pub fn mark(&self, path: &Path) -> Result<()> {
+        fs::write(path.join(".wine-version"), self.marker)?;
+        Ok(())
+    }
+}
+
+fn supports_arm64ec(version: &[u8]) -> bool {
+    String::from_utf8_lossy(version)
+        .trim()
+        .split('.')
+        .next()
+        .and_then(|major| major.parse::<u32>().ok())
+        .is_some_and(|major| major >= 27)
+}
 
 pub(in crate::platform) fn install_runtime(
     client: &Client,
     data_dir: &Path,
+    runtime: &WineRuntime,
     cancelled: &AtomicBool,
     emit: &mut dyn FnMut(&str, Value),
-) -> Result<bool> {
-    const VERSION: &str = "v2026.09.16";
+) -> Result<()> {
     let current = data_dir.join("wine");
-    if current.join("bin/wine").is_file()
-        && fs::read_to_string(current.join(".wine-version")).is_ok_and(|s| s.trim() == VERSION)
-    {
-        return Ok(false);
-    }
-
-    let name = format!("wine-macos-x86_64-{VERSION}.tar.xz");
-    let url = format!("https://github.com/PlusoneChiang/winecx/releases/download/{VERSION}/{name}");
+    let (name, url) = runtime.archive();
     with_archive(client, data_dir, &url, &name, cancelled, emit, |tree| {
-        let wine = find_runtime(tree, "wine", |path| path.join("bin/wine").is_file())?;
-        fs::write(wine.join(".wine-version"), VERSION)?;
+        let wine = find_runtime(tree, "wine", |path| {
+            path.join("bin/wine").is_file() && runtime.windows_dir(path).join("ntdll.dll").is_file()
+        })?;
+        runtime.mark(&wine)?;
         install_staged(&wine, &current)
     })
-    .map(|()| true)
 }
 
 const PREFIX_FONTS: [&str; 2] = ["NotoSansTC-Regular.ttf", "NotoSansSC-Regular.ttf"];
@@ -73,17 +161,23 @@ pub(in crate::platform) fn mac_prefix_ready(prefix: &Path) -> bool {
             .is_ok_and(|file| file.is_file() && file.len() >= 2_000_000)
 }
 
-pub(in crate::platform) fn ensure_d3dcompiler_link(data_dir: &Path, prefix: &Path) -> Result<()> {
+pub(in crate::platform) fn ensure_d3dcompiler_link(
+    data_dir: &Path,
+    prefix: &Path,
+    runtime: &WineRuntime,
+) -> Result<()> {
     let system = prefix.join("drive_c/windows/system32");
     let target = system.join("d3dcompiler_47.dll");
-    if target.exists() {
+    let source = runtime
+        .windows_dir(&super::wine::wine_root(data_dir))
+        .join("d3dcompiler_47.dll");
+    let symlink = fs::symlink_metadata(&target).is_ok_and(|entry| entry.file_type().is_symlink());
+    if target.exists() && (!symlink || fs::read_link(&target).is_ok_and(|link| link == source)) {
         return Ok(());
     }
-    let source =
-        super::wine::wine_root(data_dir).join("lib/wine/x86_64-windows/d3dcompiler_47.dll");
     ensure!(source.is_file(), "找不到 Wine 內建的 d3dcompiler_47.dll。");
     fs::create_dir_all(system)?;
-    if fs::symlink_metadata(&target).is_ok_and(|entry| entry.file_type().is_symlink()) {
+    if symlink {
         fs::remove_file(&target)?;
     }
     std::os::unix::fs::symlink(source, target)?;
@@ -438,6 +532,40 @@ pub(in crate::platform) fn apply_settings(data_dir: &Path, config: &Value) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selects_fixed_archives_and_distinguishes_runtime_markers() {
+        let root = tempfile::tempdir().unwrap();
+        let prefix = root.path();
+        for (id, asset) in [
+            (None, "v2026.09.16/wine-macos-x86_64-v2026.09.16.tar.xz"),
+            (
+                Some(WINE_RC_X86_64),
+                "v2026.12.07-12.0.rc.1/wine-macos-x86_64-v2026.12.07-12.0.rc.1.tar.xz",
+            ),
+            (
+                Some(WINE_RC_ARM64EC),
+                "v2026.12.07-12.0.rc.1/wine-macos-arm64ec-v2026.12.07-12.0.rc.1.tar.xz",
+            ),
+        ] {
+            let runtime = WineRuntime::selected(&json!({"wine":{"runtime":id}}));
+            assert_eq!(
+                runtime.archive().1,
+                format!("https://github.com/PlusoneChiang/winecx/releases/download/{asset}")
+            );
+            assert!(!runtime.has_marker(prefix));
+            runtime.mark(prefix).unwrap();
+            assert!(runtime.has_marker(prefix));
+        }
+    }
+
+    #[test]
+    fn arm64ec_requires_macos_27_or_later() {
+        assert!(supports_arm64ec(b"27.0\n"));
+        assert!(supports_arm64ec(b"28.1\n"));
+        assert!(!supports_arm64ec(b"26.9\n"));
+        assert!(!supports_arm64ec(b""));
+    }
 
     #[test]
     fn configures_media_without_overwriting_existing_overrides() {

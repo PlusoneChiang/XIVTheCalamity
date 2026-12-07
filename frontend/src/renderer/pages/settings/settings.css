@@ -198,6 +198,56 @@ body {
   gap: 4px;
 }
 
+.settings-section > .wine-environment-fields {
+  row-gap: 8px;
+}
+
+.settings-section > .form-group > .wine-runtime-row {
+  display: grid;
+  grid-template-columns: minmax(0, 16rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 8px 24px;
+}
+
+.wine-runtime-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#wineRuntime:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.wine-runtime-details {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 12px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.wine-runtime-details dt {
+  font-weight: 600;
+}
+
+.wine-runtime-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .settings-section > .form-group > .wine-runtime-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wine-runtime-field {
+    max-width: 16rem;
+  }
+}
+
 .discord-rpc-heading {
   display: flex;
   align-items: baseline;

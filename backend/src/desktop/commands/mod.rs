@@ -76,12 +76,16 @@ pub(super) fn dispatch_route(
     }
 
     let prerelease = || -> Result<bool> {
+        let config = state.current_config()?;
+        if config["launcher"]["developmentMode"].as_bool() != Some(true) {
+            return Ok(false);
+        }
         match url
             .query_pairs()
             .find(|(key, _)| key == "useLatestPreRelease")
         {
             Some((_, value)) => Ok(value.parse::<bool>()?),
-            None => Ok(state.current_config()?["dalamud"]["useLatestPreRelease"]
+            None => Ok(config["dalamud"]["useLatestPreRelease"]
                 .as_bool()
                 .unwrap_or(false)),
         }
@@ -104,27 +108,54 @@ pub(super) fn dispatch_route(
             Value::Null
         }
         ("GET", "/api/discord-rpc/status") => ok(discord::status(root)),
-        ("POST", "/api/discord-rpc/install") => ok(discord::install(root)?),
-        ("POST", "/api/discord-rpc/remove") => ok(discord::remove(root)?),
+        ("POST", "/api/discord-rpc/install" | "/api/discord-rpc/remove") => {
+            #[cfg(target_os = "macos")]
+            let _guard = state.lock_ready_wine()?;
+            if path.ends_with("/install") {
+                ok(discord::install(root)?)
+            } else {
+                ok(discord::remove(root)?)
+            }
+        }
         ("GET", "/api/environment/initialize") => {
             anyhow::ensure!(message.kind == "stream", "環境初始化需要進度通道");
-            let _guard = UpdateGuard::claim(&state.environment_preparing, "遊戲環境正在準備")?;
-            if let Err(error) = environment::initialize(
+            #[cfg(target_os = "macos")]
+            let guard = {
+                let mut games = state.games.lock().unwrap();
+                for game in games.values_mut() {
+                    anyhow::ensure!(
+                        game.exit_code()?.is_some(),
+                        "請先關閉遊戲，再切換 Wine 版本。"
+                    );
+                }
+                UpdateGuard::claim(&state.environment_preparing, "遊戲環境正在準備")?
+            };
+            #[cfg(not(target_os = "macos"))]
+            let guard = UpdateGuard::claim(&state.environment_preparing, "遊戲環境正在準備")?;
+            let result = environment::initialize(
                 &state.http,
                 root,
                 &state.current_config()?,
                 cancel,
                 &mut event,
-            ) {
-                if let Some(error) = error.downcast_ref::<environment::EnvironmentError>() {
+            );
+            drop(guard);
+            match result {
+                Ok(key) => event(
+                    "complete",
+                    json!({"stage":"complete","messageKey":key,"percentage":100,"isComplete":true}),
+                ),
+                Err(_) if cancel.load(Ordering::Acquire) => {
+                    event("cancelled", json!({"message":"已取消環境準備"}));
+                }
+                Err(error) => {
+                    let Some(error) = error.downcast_ref::<environment::EnvironmentError>() else {
+                        return Err(error);
+                    };
                     event(
                         "error",
                         json!({"errorMessageKey":error.key,"code":error.code,"message":error.to_string()}),
                     );
-                } else if cancel.load(Ordering::Acquire) {
-                    event("cancelled", json!({"message":"已取消環境準備"}));
-                } else {
-                    return Err(error);
                 }
             }
             Value::Null
@@ -136,12 +167,26 @@ pub(super) fn dispatch_route(
             ok(Value::Null)
         }
         ("POST", "/api/wine/apply-settings") => {
-            environment::apply_settings(root, &state.current_config()?)?
+            let config = state.current_config()?;
+            #[cfg(target_os = "macos")]
+            {
+                let _lock = state.games.lock().unwrap();
+                if state.environment_preparing.load(Ordering::Acquire)
+                    || environment::ensure_wine_ready(root, &config).is_err()
+                {
+                    return Ok((200, json!({"success":true,"wineRuntimePending":true})));
+                }
+                environment::apply_settings(root, &config)?
+            }
+            #[cfg(not(target_os = "macos"))]
+            environment::apply_settings(root, &config)?
         }
         ("POST", route)
             if route.starts_with("/api/wine/launch/")
                 || route.starts_with("/api/environment/launch-tool/") =>
         {
+            #[cfg(target_os = "macos")]
+            let _guard = state.lock_ready_wine()?;
             environment::launch_tool(
                 root,
                 &state.current_config()?,
@@ -155,6 +200,22 @@ pub(super) fn dispatch_route(
         _ => return Ok(unsupported(method, path)),
     };
     Ok((200, response))
+}
+
+#[cfg(target_os = "macos")]
+impl Desktop {
+    fn lock_ready_wine(
+        &self,
+    ) -> Result<std::sync::MutexGuard<'_, std::collections::HashMap<String, super::TrackedGame>>>
+    {
+        let games = self.games.lock().unwrap();
+        anyhow::ensure!(
+            !self.environment_preparing.load(Ordering::Acquire),
+            "遊戲環境正在準備"
+        );
+        environment::ensure_wine_ready(&self.root, &self.current_config()?)?;
+        Ok(games)
+    }
 }
 
 struct UpdateGuard<'a>(&'a AtomicBool);

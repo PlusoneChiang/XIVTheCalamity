@@ -73,8 +73,8 @@ async function init() {
   initTabNavigation();
   
   // Load configuration and apply theme/locale visuals on startup active profile load
-  await loadConfig(null, true);
   await loadGlobalConfig();
+  await loadConfig(null, true);
   
   // Update Dalamud tab visibility based on configuration
   updateDalamudTabVisibility();
@@ -242,9 +242,12 @@ function populateForm(config: AppConfig | null, applyVisuals = false) {
   }
   
   // Wine settings
+  const wineRuntime = requireElement<HTMLSelectElement>('#wineRuntime');
+  wineRuntime.value = config.wine?.runtime ?? 'winecx-11.17';
   const gameModeLoader = config.wine?.gameModeLoaderEnabled;
   requireElement('#gameModeLoaderGroup').classList.toggle('hidden', typeof gameModeLoader !== 'boolean');
   requireElement<HTMLInputElement>('#gameModeLoaderEnabled').checked = gameModeLoader === true;
+  updateWineRuntimeDetails();
   if (config.wine) {
     console.log('[Settings] Populating Wine settings:', JSON.stringify(config.wine));
     requireElement<HTMLInputElement>('#metalFxEnabled').checked = config.wine.metalFxSpatialEnabled || false;
@@ -286,7 +289,8 @@ function populateForm(config: AppConfig | null, applyVisuals = false) {
     const repoUrls = (config.dalamud.pluginRepoUrl || '').split(';').map(u => u.trim()).filter(Boolean);
     requireElement<HTMLTextAreaElement>('#pluginRepoUrl').value = repoUrls.join('\n');
     requireElement<HTMLInputElement>('#entryPointMode').checked = config.dalamud.useEntryPoint ?? true;
-    requireElement<HTMLInputElement>('#useLatestPreRelease').checked = config.dalamud.useLatestPreRelease || false;
+    const prerelease = requireElement<HTMLInputElement>('#useLatestPreRelease');
+    prerelease.checked = !prerelease.disabled && config.dalamud.useLatestPreRelease === true;
     syncPreReleaseVersionVisibility();
     if (dalamudVersionInitialized) loadDalamudVersion();
   }
@@ -305,6 +309,7 @@ function collectFormData() {
     },
     game: currentConfig?.game || {},
     wine: {
+      ...(currentPlatform === 'darwin' ? { runtime: requireElement<HTMLSelectElement>('#wineRuntime').value } : {}),
       metalFxSpatialEnabled: requireElement<HTMLInputElement>('#metalFxEnabled').checked,
       metalFxSpatialFactor: parseFloat(requireElement<HTMLInputElement>('#metalFxFactor').value),
       metal3PerformanceOverlay: requireElement<HTMLInputElement>('#hudEnabled').checked,
@@ -357,10 +362,11 @@ async function loadGlobalConfig() {
     const config: GlobalConfig | null | undefined = response.data.success ? response.data.data : response.data;
     if (!config) throw new Error('Load failed');
     currentGlobalConfig = config;
-    requireElement<HTMLInputElement>('#debugLogging').checked = config.developmentMode === true;
+    requireElement<HTMLInputElement>('#testMode').checked = config.developmentMode === true;
     requireElement<HTMLInputElement>('#enablePreRelease').checked = config.enablePreRelease === true;
     requireElement<HTMLInputElement>('#gamePath').value = config.gamePath || '';
     updateDebugOnlyVisibility();
+    updateTestModeControls();
   } catch (error) {
     console.error('[Settings] Failed to load global settings:', error);
     showError(i18n.t('settings.load_failed'));
@@ -369,7 +375,7 @@ async function loadGlobalConfig() {
 
 function collectGlobalConfig() {
   return {
-    developmentMode: requireElement<HTMLInputElement>('#debugLogging').checked,
+    developmentMode: requireElement<HTMLInputElement>('#testMode').checked,
     enablePreRelease: requireElement<HTMLInputElement>('#enablePreRelease').checked,
     gamePath: requireElement<HTMLInputElement>('#gamePath').value,
     showDalamudTab: currentGlobalConfig?.showDalamudTab === true
@@ -401,6 +407,9 @@ async function saveFormConfig(profile: string, formData: ReturnType<typeof colle
     if (!applyResponse.ok) {
       console.error('[Settings] Failed to apply Wine settings:', applyResponse.data?.message);
       throw new Error(i18n.t('settings.apply_wine_failed'));
+    }
+    if (applyResponse.data?.wineRuntimePending === true) {
+      await window.xivtc.events.send('config-changed', { wineRuntimePending: true });
     }
     await refreshDiscordRpcStatus();
   }
@@ -485,7 +494,7 @@ async function applyConfig() {
  * Initialize global settings
  */
 function initGlobalTab() {
-  requireElement('#debugLogging').addEventListener('change', updateDebugOnlyVisibility);
+  requireElement('#testMode').addEventListener('change', updateTestModeControls);
   
   // Open LOG path
   requireElement('#openLogPathButton').addEventListener('click', async () => {
@@ -579,10 +588,47 @@ function initGeneralTab() {
   initProfileSection();
 }
 
+function updateTestModeControls() {
+  updateWineRuntimeDetails();
+  const prerelease = requireElement<HTMLInputElement>('#useLatestPreRelease');
+  prerelease.disabled = !requireElement<HTMLInputElement>('#testMode').checked;
+  if (prerelease.disabled && prerelease.checked) {
+    prerelease.checked = false;
+    syncPreReleaseVersionVisibility();
+    if (dalamudVersionInitialized) void loadDalamudVersion();
+  }
+}
+
+function updateWineRuntimeDetails() {
+  const runtime = requireElement<HTMLSelectElement>('#wineRuntime');
+  runtime.disabled = !requireElement<HTMLInputElement>('#testMode').checked;
+  requireElement('#wineRuntimeLocked').hidden = !runtime.disabled;
+  if (runtime.disabled) runtime.value = 'winecx-11.17';
+  if (runtime.selectedIndex < 0) runtime.selectedIndex = 0;
+
+  const { arch, release, details } = runtime.selectedOptions[0].dataset;
+  requireElement('#wineRuntimeArchitecture').textContent = arch ?? '';
+  requireElement('#wineRuntimeRelease').textContent = release ?? '';
+  const description = requireElement('#wineRuntimeDescription');
+  const detailsKey = details ?? 'settings.wine.runtime_stable_details';
+  description.dataset.i18n = detailsKey;
+  description.textContent = i18n.t(detailsKey);
+
+  const isArm64ec = runtime.value === 'winecx-12.0-rc1-arm64ec';
+  requireElement<HTMLInputElement>('#gameModeLoaderEnabled').disabled = isArm64ec;
+  const loaderHelp = requireElement('#gameModeLoaderHelp');
+  const helpKey = isArm64ec
+    ? 'settings.wine.game_mode_loader_arm_help'
+    : 'settings.wine.game_mode_loader_help';
+  loaderHelp.dataset.i18n = helpKey;
+  loaderHelp.textContent = i18n.t(helpKey);
+}
+
 /**
  * Initialize Wine Tab
  */
 function initWineTab() {
+  requireElement('#wineRuntime').addEventListener('change', updateWineRuntimeDetails);
   // MetalFX Factor slider
   const metalFxFactorSlider = requireElement<HTMLInputElement>('#metalFxFactor');
   metalFxFactorSlider.addEventListener('input', () => {

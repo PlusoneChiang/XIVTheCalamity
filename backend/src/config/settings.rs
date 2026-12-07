@@ -4,11 +4,23 @@ use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
 use super::{
-    profiles::{active, profile_dir},
+    profiles::{active, profile_dir, profile_names},
     storage::{read, write},
 };
 
 pub(super) const COMPATIBILITY_SECTIONS: [&str; 2] = ["wine", "protonGe"];
+pub(crate) const WINE_STABLE: &str = "winecx-11.17";
+pub(crate) const WINE_RC_X86_64: &str = "winecx-12.0-rc1-x86_64";
+pub(crate) const WINE_RC_ARM64EC: &str = "winecx-12.0-rc1-arm64ec";
+
+#[cfg(target_os = "macos")]
+pub(crate) fn wine_runtime_id(wine: &Value) -> &'static str {
+    match wine["runtime"].as_str() {
+        Some(WINE_RC_X86_64) => WINE_RC_X86_64,
+        Some(WINE_RC_ARM64EC) => WINE_RC_ARM64EC,
+        _ => WINE_STABLE,
+    }
+}
 
 pub(super) const MANAGED_PLUGIN_REPO_URL: &str = concat!(
     "https://raw.githubusercontent.com/yanmucorp/PluginDistD17/refs/heads/main/pluginmaster.json;",
@@ -20,7 +32,7 @@ pub fn defaults() -> Value {
     json!({
         "game": {"gamePath":"", "region":"TraditionalChinese"},
         "launcher":{"language":"zh-TW","theme":"dark","encryptedArguments":true,"nonZeroExitError":true,"exitWithGame":true,"description":""},
-        "wine": if cfg!(target_os = "macos") { json!({"metalFxSpatialFactor":2.0,"hudScale":1.0,"maxFramerate":60,"msync":true,"gameModeLoaderEnabled":true}) } else { Value::Null },
+        "wine": if cfg!(target_os = "macos") { json!({"runtime":WINE_STABLE,"metalFxSpatialFactor":2.0,"hudScale":1.0,"maxFramerate":60,"msync":true,"gameModeLoaderEnabled":true}) } else { Value::Null },
         "protonGe": if cfg!(target_os = "linux") { json!({"esyncEnabled":true,"fsyncEnabled":true,"launchOptions":"%command%"}) } else { Value::Null },
         "dalamud":{"enabled":false,"injectDelay":5000,"useEntryPoint":true,"pluginRepoUrl":MANAGED_PLUGIN_REPO_URL}
     })
@@ -49,6 +61,28 @@ pub fn save_global_update(root: &Path, mut update: Value) -> Result<Value> {
             update[section] = value.clone();
         }
     }
+    if update["developmentMode"].as_bool() != Some(true) {
+        #[cfg(target_os = "macos")]
+        {
+            let runtime = wine_runtime_id(&update["wine"]);
+            anyhow::ensure!(
+                runtime == WINE_STABLE || runtime == wine_runtime_id(&previous["wine"]),
+                "請在全域設定勾選測試模式，以切換 Wine 版本。"
+            );
+            use_stable_wine(&mut update);
+        }
+        if previous["developmentMode"].as_bool() == Some(true) {
+            for name in profile_names(root)? {
+                let path = profile_dir(root, &name)?.join("config.json");
+                if let Some(mut profile) = read(&path)?
+                    && profile["dalamud"]["useLatestPreRelease"].as_bool() == Some(true)
+                {
+                    profile["dalamud"]["useLatestPreRelease"] = json!(false);
+                    write(&path, &profile)?;
+                }
+            }
+        }
+    }
     write(&root.join("global.json"), &update)?;
     Ok(update)
 }
@@ -73,6 +107,9 @@ pub fn load(root: &Path, profile: &str) -> Result<Value> {
 fn effective_config(root: &Path, mut stored: Value) -> Result<Value> {
     let mut config = defaults();
     let fields = stored.as_object_mut().context("設定檔格式無效")?;
+    if let Some(wine) = fields.get_mut("wine").and_then(Value::as_object_mut) {
+        wine.remove("runtime");
+    }
     let global = global(root)?;
     for section in COMPATIBILITY_SECTIONS {
         if let Some(value) = global.get(section).filter(|value| value.is_object()) {
@@ -90,7 +127,19 @@ fn effective_config(root: &Path, mut stored: Value) -> Result<Value> {
         config["launcher"][key] = global[key].clone();
     }
     apply_managed_fields(&mut config);
+    if global["developmentMode"].as_bool() != Some(true) {
+        #[cfg(target_os = "macos")]
+        use_stable_wine(&mut config);
+        config["dalamud"]["useLatestPreRelease"] = json!(false);
+    }
     Ok(config)
+}
+
+#[cfg(target_os = "macos")]
+fn use_stable_wine(config: &mut Value) {
+    if wine_runtime_id(&config["wine"]) != WINE_STABLE {
+        config["wine"]["runtime"] = json!(WINE_STABLE);
+    }
 }
 
 fn apply_managed_fields(config: &mut Value) {

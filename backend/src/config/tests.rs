@@ -59,6 +59,82 @@ fn macos_game_mode_loader_defaults_on_and_can_be_disabled() {
     );
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn wine_runtime_switch_requires_test_mode_and_is_global() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    create_profile(root, "Raid", false).unwrap();
+    write(
+        &profile_dir(root, "Raid").unwrap().join("config.json"),
+        &json!({"wine":{"runtime":"winecx-12.0-rc1-x86_64"}}),
+    )
+    .unwrap();
+    assert_eq!(
+        load(root, "Raid").unwrap()["wine"]["runtime"],
+        "winecx-11.17"
+    );
+
+    let mut update = json!({"gamePath":"", "developmentMode":false, "wine":{"runtime":"winecx-12.0-rc1-arm64ec","maxFramerate":120}});
+    validate_global_update(&update).unwrap();
+    assert!(save_global_update(root, update.clone()).is_err());
+    update["developmentMode"] = json!(true);
+    save_global_update(root, update).unwrap();
+    for profile in ["default", "Raid"] {
+        assert_eq!(
+            load(root, profile).unwrap()["wine"]["runtime"],
+            "winecx-12.0-rc1-arm64ec"
+        );
+    }
+
+    let saved = save_global_update(root, json!({"gamePath":"", "developmentMode":false})).unwrap();
+    assert_eq!(saved["wine"]["runtime"], "winecx-11.17");
+    assert_eq!(saved["wine"]["maxFramerate"], 120);
+    assert_eq!(
+        load(root, "Raid").unwrap()["wine"]["runtime"],
+        "winecx-11.17"
+    );
+    assert!(
+        validate_global_update(&json!({"gamePath":"", "wine":{"runtime":"arbitrary-url"}}))
+            .is_err()
+    );
+}
+
+#[test]
+fn closing_test_mode_clears_dalamud_prerelease_in_each_profile() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    create_profile(root, "Raid", false).unwrap();
+    for name in ["default", "Raid"] {
+        let file = profile_dir(root, name).unwrap().join("config.json");
+        write(
+            &file,
+            &json!({"dalamud":{"enabled":true,"useLatestPreRelease":true}}),
+        )
+        .unwrap();
+        assert_eq!(
+            load(root, name).unwrap()["dalamud"]["useLatestPreRelease"],
+            false
+        );
+    }
+
+    let update = |mode| json!({"gamePath":"", "developmentMode":mode, "enablePreRelease":true});
+    save_global_update(root, update(true)).unwrap();
+    assert_eq!(
+        load(root, "Raid").unwrap()["dalamud"]["useLatestPreRelease"],
+        true
+    );
+    save_global_update(root, update(false)).unwrap();
+    save_global_update(root, update(true)).unwrap();
+
+    for name in ["default", "Raid"] {
+        let config = load(root, name).unwrap();
+        assert_eq!(config["dalamud"]["useLatestPreRelease"], false);
+        assert_eq!(config["dalamud"]["enabled"], true);
+        assert_eq!(config["launcher"]["enablePreRelease"], true);
+    }
+}
+
 #[test]
 fn patch_preserves_omitted_fields_and_rejects_invalid_changes() {
     let root = tempfile::tempdir().unwrap();

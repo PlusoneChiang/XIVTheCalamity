@@ -78,6 +78,7 @@ const translations = {
     
     // Error Messages
     'error.wine_download_failed': 'Wine 下載失敗',
+    'error.wine_arm64ec_unsupported': 'Wine ARM64EC 需要搭載 Apple 晶片並執行 macOS 27 或更新版本的 Mac。',
     'error.rosetta_required': '目前的 Wine 需要 Rosetta 2，但此 Mac 尚未安裝 Rosetta。\n\n請開啟「終端機」，執行以下指令並依照畫面指示完成安裝：\nsoftwareupdate --install-rosetta\n\n安裝完成後，請完全結束並重新啟動 XIVTheCalamity。',
     'error.dxvk_download_failed': 'DXVK 下載失敗',
     
@@ -131,8 +132,7 @@ const translations = {
     'settings.profile.active': '使用中',
     'settings.general.language': '語言',
     'settings.general.language_help': '選擇介面語言',
-    'settings.general.debug': 'Debug 記錄',
-    'settings.general.debug_help': '啟用詳細記錄以便除錯',
+    'settings.general.test_mode': '測試模式',
     'settings.general.enable_pre_release': '接收測試通道更新',
     'settings.general.open_log': '開啟記錄資料夾',
     'settings.general.open_log_failed': '無法開啟記錄資料夾',
@@ -172,6 +172,19 @@ const translations = {
     'settings.konami.error': '✗ 無法儲存設定',
     
     // Wine settings
+    'settings.wine.environment': '環境設定',
+    'settings.wine.runtime': 'Wine 版本',
+    'settings.wine.runtime_architecture': '架構',
+    'settings.wine.runtime_release': '版本',
+    'settings.wine.runtime_description': '說明',
+    'settings.wine.runtime_locked': '請在全域設定勾選測試模式，以切換 Wine 版本。',
+    'settings.wine.runtime_help': '儲存或套用版本變更後，啟動器會下載所選版本並重建 Wine Prefix。遊戲執行中時，會等到遊戲關閉。',
+    'settings.wine.runtime_stable': 'winecx 11.17',
+    'settings.wine.runtime_stable_details': 'winecx 11.17 穩定版本，包含 DXMT。',
+    'settings.wine.runtime_x86': 'winecx 12.0 RC1 (x86_64) · 實驗性',
+    'settings.wine.runtime_x86_details': 'winecx 12.0 RC1，包含 DXMT。',
+    'settings.wine.runtime_arm': 'winecx 12.0 RC1 (ARM64EC) · 實驗性',
+    'settings.wine.runtime_arm_details': 'winecx 12.0 RC1，使用 ARM64EC + FEX，包含 DXMT。需要 macOS 27 或更新版本，無需使用 Game Mode Loader。',
     'settings.wine.graphics': '圖形設定',
     'settings.wine.metalfx': '啟用 MetalFX',
     'settings.wine.metalfx_help': 'Apple 升頻技術',
@@ -184,6 +197,7 @@ const translations = {
     'settings.wine.native_resolution_help': '使用 Retina 原生解析度（畫質較高但效能需求較高）',
     'settings.wine.game_mode_loader': '啟用 Game Mode Loader',
     'settings.wine.game_mode_loader_help': '只有啟用 Loader 且遊戲進入 macOS 原生全螢幕時，Game Mode 才會啟用。設定於下次啟動遊戲時生效。',
+    'settings.wine.game_mode_loader_arm_help': 'ARM64EC 版本已內建 Game Mode 支援。',
     'settings.wine.max_framerate': '最高幀率',
     'settings.wine.max_framerate_help': '限制最高 FPS (30-240)',
     'settings.discord_rpc.title': 'Discord Rich Presence',
@@ -573,6 +587,7 @@ const translations = {
     
     // Error Messages
     'error.wine_download_failed': 'Wine download failed',
+    'error.wine_arm64ec_unsupported': 'Wine ARM64EC requires a Mac with Apple silicon running macOS 27 or later.',
     'error.rosetta_required': 'The current Wine runtime requires Rosetta 2, but Rosetta is not installed on this Mac.\n\nOpen Terminal, run the following command, and follow the installation instructions:\nsoftwareupdate --install-rosetta\n\nAfter installation, fully quit and restart XIVTheCalamity.',
     'error.dxvk_download_failed': 'DXVK download failed',
     
@@ -626,8 +641,7 @@ const translations = {
     'settings.profile.active': 'Active',
     'settings.general.language': 'Language',
     'settings.general.language_help': 'Select interface language',
-    'settings.general.debug': 'Debug Logging',
-    'settings.general.debug_help': 'Enable verbose logging for troubleshooting',
+    'settings.general.test_mode': 'Test Mode',
     'settings.general.enable_pre_release': 'Receive Pre-Release Updates',
     'settings.general.open_log': 'Open Log Folder',
     'settings.general.open_log_failed': 'Failed to open log folder',
@@ -667,6 +681,19 @@ const translations = {
     'settings.konami.error': '✗ Unable to save setting',
     
     // Wine settings
+    'settings.wine.environment': 'Environment',
+    'settings.wine.runtime': 'Wine version',
+    'settings.wine.runtime_architecture': 'Architecture',
+    'settings.wine.runtime_release': 'Version',
+    'settings.wine.runtime_description': 'Description',
+    'settings.wine.runtime_locked': 'Enable Test Mode in Global Settings to switch Wine versions.',
+    'settings.wine.runtime_help': 'Saving or applying a version change downloads the selected version and rebuilds the Wine prefix. If the game is running, the switch waits for it to close.',
+    'settings.wine.runtime_stable': 'winecx 11.17',
+    'settings.wine.runtime_stable_details': 'Stable winecx 11.17 with DXMT.',
+    'settings.wine.runtime_x86': 'winecx 12.0 RC1 (x86_64) · Experimental',
+    'settings.wine.runtime_x86_details': 'winecx 12.0 RC1 with DXMT.',
+    'settings.wine.runtime_arm': 'winecx 12.0 RC1 (ARM64EC) · Experimental',
+    'settings.wine.runtime_arm_details': 'winecx 12.0 RC1 with ARM64EC + FEX and DXMT. Requires macOS 27 or later and works without Game Mode Loader.',
     'settings.wine.graphics': 'Graphics',
     'settings.wine.metalfx': 'Enable MetalFX',
     'settings.wine.metalfx_help': 'Apple upscaling technology',
@@ -679,6 +706,7 @@ const translations = {
     'settings.wine.native_resolution_help': 'Use Retina native resolution (higher quality but more demanding)',
     'settings.wine.game_mode_loader': 'Enable Game Mode Loader',
     'settings.wine.game_mode_loader_help': 'Game Mode only activates when the loader is enabled and the game enters native macOS full screen. This setting takes effect the next time you launch the game.',
+    'settings.wine.game_mode_loader_arm_help': 'The ARM64EC build includes Game Mode support.',
     'settings.wine.max_framerate': 'Max Framerate',
     'settings.wine.max_framerate_help': 'Limit maximum FPS (30-240)',
     'settings.discord_rpc.title': 'Discord Rich Presence',

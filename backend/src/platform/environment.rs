@@ -21,8 +21,8 @@ use {
 use super::linux::environment::{install_resources, install_runtime};
 #[cfg(target_os = "macos")]
 use super::macos::environment::{
-    configure_initial_registry, ensure_d3dcompiler_link, gstreamer_warmup, install_resources,
-    install_runtime, mac_prefix_ready,
+    WineRuntime, configure_initial_registry, ensure_d3dcompiler_link, gstreamer_warmup,
+    install_resources, install_runtime, mac_prefix_ready,
 };
 
 #[derive(Debug)]
@@ -82,7 +82,7 @@ pub fn initialize(
     config: &Value,
     cancelled: &AtomicBool,
     emit: &mut dyn FnMut(&str, Value),
-) -> Result<()> {
+) -> Result<&'static str> {
     let completion_key;
     #[cfg(windows)]
     let _ = (client, data_dir, config, cancelled);
@@ -96,42 +96,43 @@ pub fn initialize(
         })?;
         let data_dir = super::effective_path(data_dir, config)?;
         check_cancelled(cancelled)?;
-        if !rosetta_available() {
-            return Err(EnvironmentError {
-                code: "ROSETTA_REQUIRED",
-                key: "error.rosetta_required",
-            }
-            .into());
-        }
-        progress(emit, "checking", "progress.checking_wine", 5.0);
-        let installed = install_runtime(client, &data_dir, cancelled, emit);
-        check_cancelled(cancelled)?;
-        let runtime_changed = installed.context(EnvironmentError {
-            code: "WINE_DOWNLOAD_FAILED",
-            key: "error.wine_download_failed",
-        })?;
-
         let prefix = data_dir.join("wineprefix");
+        progress(emit, "checking", "progress.checking_wine", 5.0);
         #[cfg(target_os = "macos")]
         {
-            let needs_setup = runtime_changed || !mac_prefix_ready(&prefix);
+            let runtime = WineRuntime::selected(config);
+            runtime.check_host()?;
+            let wine = data_dir.join("wine");
+            let runtime_changed = !runtime.is_installed(&wine);
+            let needs_boot = runtime_changed || !runtime.has_marker(&prefix);
+            let needs_setup = needs_boot || !mac_prefix_ready(&prefix);
+            if needs_boot
+                && prefix.is_dir()
+                && wine.join("bin/wineserver").is_file()
+                && (rosetta_available() || wine.join("lib/wine/aarch64-unix/ntdll.so").is_file())
+            {
+                wait_for_wineserver(&wine, &prefix, cancelled)
+                    .context("請先關閉遊戲和 Wine 工具，再切換 Wine 版本。")?;
+            }
+            if runtime_changed {
+                let installed = install_runtime(client, &data_dir, &runtime, cancelled, emit);
+                check_cancelled(cancelled)?;
+                installed.context(EnvironmentError {
+                    code: "WINE_DOWNLOAD_FAILED",
+                    key: "error.wine_download_failed",
+                })?;
+            }
             if needs_setup {
                 progress(emit, "init_prefix", "progress.init_wine_prefix", 90.0);
-                if runtime_changed || !prefix.join("drive_c").is_dir() {
+                if needs_boot || !prefix.join("drive_c").is_dir() {
                     initialize_prefix(&data_dir, &prefix, config, cancelled)?;
                 }
                 // Wineboot can exit before wineserver saves the registry files.
-                run_command(
-                    Command::new(super::macos::wine::wine_root(&data_dir).join("bin/wineserver"))
-                        .arg("-w")
-                        .env("WINEPREFIX", &prefix),
-                    cancelled,
-                    Duration::from_secs(30),
-                )
-                .context("等待 Wine 儲存登錄檔失敗。")?;
+                wait_for_wineserver(&wine, &prefix, cancelled)
+                    .context("等待 Wine 儲存登錄檔失敗。")?;
                 configure_initial_registry(&prefix)?;
                 install_resources(client, &prefix, cancelled, emit)?;
-                if let Err(error) = ensure_d3dcompiler_link(&data_dir, &prefix) {
+                if let Err(error) = ensure_d3dcompiler_link(&data_dir, &prefix, &runtime) {
                     eprintln!("無法建立 d3dcompiler_47.dll 連結：{error}");
                 }
             }
@@ -157,6 +158,9 @@ pub fn initialize(
                     });
                 }
             }
+            if needs_boot {
+                runtime.mark(&prefix)?;
+            }
             completion_key = if needs_setup {
                 "progress.environment_ready"
             } else {
@@ -165,6 +169,12 @@ pub fn initialize(
         }
         #[cfg(target_os = "linux")]
         {
+            let installed = install_runtime(client, &data_dir, cancelled, emit);
+            check_cancelled(cancelled)?;
+            let runtime_changed = installed.context(EnvironmentError {
+                code: "WINE_DOWNLOAD_FAILED",
+                key: "error.wine_download_failed",
+            })?;
             if runtime_changed
                 || !prefix.join("drive_c").is_dir()
                 || !prefix.join("user.reg").is_file()
@@ -182,9 +192,27 @@ pub fn initialize(
     {
         completion_key = "progress.environment_ready";
     }
-    emit(
-        "complete",
-        json!({"stage":"complete","messageKey":completion_key,"percentage":100,"isComplete":true}),
+    Ok(completion_key)
+}
+
+#[cfg(target_os = "macos")]
+fn wait_for_wineserver(wine: &Path, prefix: &Path, cancelled: &AtomicBool) -> Result<()> {
+    run_command(
+        Command::new(wine.join("bin/wineserver"))
+            .arg("-w")
+            .env("WINEPREFIX", prefix),
+        cancelled,
+        Duration::from_secs(30),
+    )
+}
+
+#[cfg(target_os = "macos")]
+pub fn ensure_wine_ready(data_dir: &Path, config: &Value) -> Result<()> {
+    let root = super::effective_path(data_dir, config)?;
+    let runtime = WineRuntime::selected(config);
+    ensure!(
+        runtime.is_installed(&root.join("wine")) && runtime.has_marker(&root.join("wineprefix")),
+        "選取的 Wine 版本尚未準備好。請等候準備完成，或在 Wine 設定重新套用。"
     );
     Ok(())
 }

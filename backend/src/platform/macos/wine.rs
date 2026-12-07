@@ -7,6 +7,7 @@ use std::{
 use anyhow::{Result, ensure};
 use serde_json::Value;
 
+use super::environment::WineRuntime;
 use crate::platform::flag;
 
 pub(in crate::platform) fn game_command(
@@ -16,7 +17,9 @@ pub(in crate::platform) fn game_command(
     prefix: &Path,
     arguments: Vec<OsString>,
 ) -> Result<Command> {
-    if config["wine"]["gameModeLoaderEnabled"].as_bool() == Some(false) {
+    if WineRuntime::selected(config).arm64ec
+        || config["wine"]["gameModeLoaderEnabled"].as_bool() == Some(false)
+    {
         return build(data_dir, config, exe, prefix, arguments);
     }
     let wine = wine_root(data_dir);
