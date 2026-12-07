@@ -67,6 +67,8 @@ export type GlobalConfig = {
   developmentMode?: boolean;
   enablePreRelease?: boolean;
   showDalamudTab?: boolean;
+  wine?: WineConfig | null;
+  protonGe?: ProtonGeConfig | null;
 };
 
 export type AppConfig = {

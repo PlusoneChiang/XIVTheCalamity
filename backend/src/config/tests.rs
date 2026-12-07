@@ -46,15 +46,16 @@ fn macos_game_mode_loader_defaults_on_and_can_be_disabled() {
             true
         );
     }
-    let update =
-        validate_profile_update(&json!({"wine":{"gameModeLoaderEnabled":false}}), false).unwrap();
-    save_profile_update(root, "default", update, false).unwrap();
+    let update = json!({"gamePath":"", "wine":{"gameModeLoaderEnabled":false}});
+    validate_global_update(&update).unwrap();
+    save_global_update(root, update).unwrap();
     assert_eq!(
         load(root, "default").unwrap()["wine"]["gameModeLoaderEnabled"],
         false
     );
     assert!(
-        validate_profile_update(&json!({"wine":{"gameModeLoaderEnabled":"false"}}), false).is_err()
+        validate_global_update(&json!({"gamePath":"", "wine":{"gameModeLoaderEnabled":"false"}}))
+            .is_err()
     );
 }
 
@@ -70,21 +71,24 @@ fn patch_preserves_omitted_fields_and_rejects_invalid_changes() {
     .unwrap();
     let update = validate_profile_update(
         &json!({
-            "wine":{"nativeResolution":true},
+            "launcher":{"theme":"light"},
             "dalamud":{"pluginRepoUrl":"custom"}
         }),
         true,
     )
     .unwrap();
     let saved = save_profile_update(root, "default", update, true).unwrap();
-    assert_eq!(saved["wine"]["nativeResolution"], true);
+    assert_eq!(saved["launcher"]["theme"], "light");
     assert_eq!(saved["wine"]["maxFramerate"], 120);
     assert_eq!(saved["dalamud"]["pluginRepoUrl"], MANAGED_PLUGIN_REPO_URL);
     assert_eq!(
         read(&file).unwrap().unwrap()["dalamud"]["pluginRepoUrl"],
         MANAGED_PLUGIN_REPO_URL
     );
-    assert!(validate_profile_update(&json!({"wine":{"nativeResolution":"true"}}), true).is_err());
+    assert!(
+        validate_global_update(&json!({"gamePath":"", "wine":{"nativeResolution":"true"}}))
+            .is_err()
+    );
     assert!(validate_profile_update(&json!({"game":{"gamePath":"/new"}}), true).is_err());
     assert!(validate_profile_update(&json!({"launcher":{"developmentMode":true}}), true).is_err());
 }
@@ -119,6 +123,66 @@ fn profile_put_accepts_game_path_echo_without_changing_legacy_global_value() {
     assert_eq!(saved["game"]["gamePath"], "/original");
     assert_eq!(saved["dalamud"]["pluginRepoUrl"], MANAGED_PLUGIN_REPO_URL);
     assert_eq!(global(root).unwrap()["gamePath"], "/original");
+    let stored = read(&file).unwrap().unwrap();
+    assert!(stored.get("wine").is_none());
+    assert!(stored.get("protonGe").is_none());
+}
+
+#[test]
+fn compatibility_settings_fall_back_to_legacy_profiles_until_saved_globally() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    let default_file = root.join("config.json");
+    write(
+        &default_file,
+        &json!({"wine":{"maxFramerate":60}, "protonGe":{"fsyncEnabled":true}}),
+    )
+    .unwrap();
+    create_profile(root, "Raid", false).unwrap();
+    let raid_file = profile_dir(root, "Raid").unwrap().join("config.json");
+    write(
+        &raid_file,
+        &json!({"wine":{"maxFramerate":120, "useHomeAlias":true}, "protonGe":{"fsyncEnabled":false}}),
+    )
+    .unwrap();
+    let initial_global = json!({
+        "gamePath":"", "developmentMode":false, "enablePreRelease":false, "showDalamudTab":false
+    });
+    write(&root.join("global.json"), &initial_global).unwrap();
+
+    let mut update = load(root, "Raid").unwrap();
+    assert_eq!(update["wine"]["maxFramerate"], 120);
+    assert_eq!(update["protonGe"]["fsyncEnabled"], false);
+    update["launcher"]["description"] = json!("Raid");
+    let saved = save_profile_update(
+        root,
+        "Raid",
+        validate_profile_update(&update, false).unwrap(),
+        false,
+    )
+    .unwrap();
+    assert_eq!(saved["wine"]["maxFramerate"], 120);
+    assert_eq!(global(root).unwrap(), initial_global);
+
+    let global_update = json!({
+        "gamePath":"", "wine":{"maxFramerate":90}, "protonGe":{"fsyncEnabled":false}
+    });
+    validate_global_update(&global_update).unwrap();
+    save_global_update(root, global_update).unwrap();
+    save_global_update(root, json!({"gamePath":"", "developmentMode":true})).unwrap();
+
+    for profile in ["default", "Raid"] {
+        switch(root, profile).unwrap();
+        let current = load(root, &active(root).unwrap()).unwrap();
+        assert_eq!(current["wine"]["maxFramerate"], 90);
+        assert!(current["wine"].get("useHomeAlias").is_none());
+        assert_eq!(current["protonGe"]["fsyncEnabled"], false);
+        assert_eq!(current["launcher"]["developmentMode"], true);
+    }
+    assert_eq!(
+        read(&raid_file).unwrap().unwrap()["wine"]["maxFramerate"],
+        120
+    );
 }
 
 #[test]

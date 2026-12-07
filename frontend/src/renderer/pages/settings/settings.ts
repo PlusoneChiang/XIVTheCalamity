@@ -83,7 +83,6 @@ async function init() {
   initGlobalTab();
   initGeneralTab();
   initWineTab();
-  initProtonGeTab();
   initDalamudTab();
   initAboutTab();
   
@@ -276,6 +275,8 @@ function populateForm(config: AppConfig | null, applyVisuals = false) {
   if (document.getElementById('installDiscordRpcButton')) {
     refreshDiscordRpcStatus();
   }
+
+  if (currentPlatform === 'linux') populateProtonGeForm();
   
   // Dalamud settings
   if (config.dalamud) {
@@ -375,6 +376,36 @@ function collectGlobalConfig() {
   };
 }
 
+async function saveFormConfig(profile: string, formData: ReturnType<typeof collectFormData>, globalData: GlobalConfig) {
+  const { wine, protonGe, ...profileData } = formData;
+  const profileResponse = await window.xivtc.backend.call(`/api/config?profile=${profile}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: profileData
+  });
+  await handleApiResponse(profileResponse);
+
+  const globalResponse = await window.xivtc.backend.call('/api/config/global', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: {
+      ...globalData,
+      ...(currentPlatform === 'darwin' ? { wine } : {}),
+      ...(currentPlatform === 'linux' ? { protonGe } : {})
+    }
+  });
+  currentGlobalConfig = await handleApiResponse<GlobalConfig>(globalResponse);
+
+  if (currentPlatform === 'darwin') {
+    const applyResponse = await window.xivtc.backend.call('/api/wine/apply-settings', { method: 'POST' });
+    if (!applyResponse.ok) {
+      console.error('[Settings] Failed to apply Wine settings:', applyResponse.data?.message);
+      throw new Error(i18n.t('settings.apply_wine_failed'));
+    }
+    await refreshDiscordRpcStatus();
+  }
+}
+
 /**
  * Persist configuration. If closeWindow is true, closes the window on success;
  * otherwise shows a success notification.
@@ -408,47 +439,8 @@ async function persistConfig(closeWindow: boolean) {
     
     console.log('[Settings] Saving configuration for profile:', selectedProfile);
     
-    // Save current profile configuration directly (no profile switch needed)
-    const response = await window.xivtc.backend.call(`/api/config?profile=${selectedProfile}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: formData
-    });
-    
-    if (!response.ok) {
-      throw new Error(response.data?.error?.message || response.data?.message || response.statusText || 'Save failed');
-    }
-    
-    // Apply Wine settings to registry (macOS only)
-    if (currentPlatform === 'darwin') {
-      console.log('[Settings] Applying Wine settings to registry...');
-      
-      const applyResponse = await window.xivtc.backend.call('/api/wine/apply-settings', {
-        method: 'POST'
-      });
-      
-      if (!applyResponse.ok) {
-        console.error('[Settings] Failed to apply Wine settings:', applyResponse.data?.message);
-        hideLoadingOverlay();
-        showError(i18n.t('settings.apply_wine_failed'));
-        return;
-      }
-      
-      console.log('[Settings] Wine settings applied successfully');
-      await refreshDiscordRpcStatus();
-    }
-
-    // 全域設定最後儲存；公告模式變更可能會讓啟動器重新啟動。
-    const globalResponse = await window.xivtc.backend.call('/api/config/global', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: globalData
-    });
-    if (!globalResponse.ok) {
-      throw new Error(globalResponse.data?.error?.message || globalResponse.data?.message || globalResponse.statusText || 'Save failed');
-    }
+    await saveFormConfig(selectedProfile, formData, globalData);
     currentConfig = formData;
-    currentGlobalConfig = globalData;
     updateDebugOnlyVisibility();
     updateDalamudTabVisibility();
     console.log('[Settings] Config and global settings saved successfully for profile:', selectedProfile);
@@ -683,12 +675,14 @@ async function openWineTool(tool: string) {
   }
 }
 
-function renderDiscordRpcStatus(message: string, hasError = false) {
+function renderDiscordRpcStatus(status: 'installed' | 'not_installed' | 'error') {
   const el = document.getElementById('discordRpcStatusText');
   if (!el) return;
 
-  el.textContent = message;
-  el.style.color = hasError ? '#ef4444' : '';
+  const key = `settings.discord_rpc.status_${status}`;
+  el.dataset.status = status;
+  el.dataset.i18n = key;
+  el.textContent = i18n.t(key);
 }
 
 function updateDiscordRpcButtonStates(installed: boolean) {
@@ -705,7 +699,7 @@ async function refreshDiscordRpcStatus() {
     const response = await window.xivtc.backend.call('/api/discord-rpc/status', { method: 'GET' });
     if (!response.ok) {
       updateDiscordRpcButtonStates(false);
-      renderDiscordRpcStatus(i18n.t('settings.discord_rpc.status_error'), true);
+      renderDiscordRpcStatus('error');
       return;
     }
 
@@ -713,21 +707,17 @@ async function refreshDiscordRpcStatus() {
     const status = payload?.status;
     if (!status) {
       updateDiscordRpcButtonStates(false);
-      renderDiscordRpcStatus(i18n.t('settings.discord_rpc.status_error'), true);
+      renderDiscordRpcStatus('error');
       return;
     }
 
     updateDiscordRpcButtonStates(status.prefixBridgeInstalled);
 
-    if (status.prefixBridgeInstalled) {
-      renderDiscordRpcStatus(i18n.t('settings.discord_rpc.status_installed'));
-    } else {
-      renderDiscordRpcStatus(i18n.t('settings.discord_rpc.status_needs_install'), true);
-    }
+    renderDiscordRpcStatus(status.prefixBridgeInstalled ? 'installed' : 'not_installed');
   } catch (error) {
     console.error('[Settings] Failed to refresh Discord RPC status:', error);
     updateDiscordRpcButtonStates(false);
-    renderDiscordRpcStatus(i18n.t('settings.discord_rpc.status_error'), true);
+    renderDiscordRpcStatus('error');
   }
 }
 
@@ -793,7 +783,7 @@ function formatExtraEnvVars(dict: Record<string, string>) {
 /**
  * Initialize Wine-XIV Tab (Linux)
  */
-function initProtonGeTab() {
+function populateProtonGeForm() {
   if (!currentConfig?.protonGe) {
     console.warn('[Settings] ProtonGe config not found');
     return;
@@ -1573,16 +1563,10 @@ async function initProfileSection() {
       try {
         showLoadingOverlay(i18n.t('settings.applying'));
         
-        // 1. Save current profile changes
-        const currentForm = collectFormData();
-        const saveResponse = await window.xivtc.backend.call(`/api/config?profile=${currentSelectedProfile}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: currentForm
-        });
-        if (!saveResponse.ok) {
-          throw new Error(saveResponse.data?.error?.message || saveResponse.data?.message || saveResponse.statusText || 'Save failed');
-        }
+        // 1. Save current profile and compatibility changes.
+        if (!currentGlobalConfig) throw new Error(i18n.t('settings.load_failed'));
+        const { wine, protonGe, ...savedGlobal } = currentGlobalConfig;
+        await saveFormConfig(currentSelectedProfile, collectFormData(), savedGlobal);
         
         // 2. Create new profile immediately
         const addResponse = await window.xivtc.backend.call('/api/config/profiles', {

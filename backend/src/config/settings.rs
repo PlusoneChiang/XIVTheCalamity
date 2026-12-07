@@ -8,6 +8,8 @@ use super::{
     storage::{read, write},
 };
 
+pub(super) const COMPATIBILITY_SECTIONS: [&str; 2] = ["wine", "protonGe"];
+
 pub(super) const MANAGED_PLUGIN_REPO_URL: &str = concat!(
     "https://raw.githubusercontent.com/yanmucorp/PluginDistD17/refs/heads/main/pluginmaster.json;",
     "https://raw.githubusercontent.com/cycleapple/DalamudPlugins-TW/main/repo.json;",
@@ -38,6 +40,19 @@ pub fn global(root: &Path) -> Result<Value> {
     }))
 }
 
+pub fn save_global_update(root: &Path, mut update: Value) -> Result<Value> {
+    let previous = global(root)?;
+    for section in COMPATIBILITY_SECTIONS {
+        if update.get(section).is_none()
+            && let Some(value) = previous.get(section)
+        {
+            update[section] = value.clone();
+        }
+    }
+    write(&root.join("global.json"), &update)?;
+    Ok(update)
+}
+
 pub fn merge(target: &mut Value, update: Value) {
     match (target, update) {
         (Value::Object(target), Value::Object(update)) => {
@@ -57,12 +72,16 @@ pub fn load(root: &Path, profile: &str) -> Result<Value> {
 
 fn effective_config(root: &Path, mut stored: Value) -> Result<Value> {
     let mut config = defaults();
-    anyhow::ensure!(stored.is_object(), "設定檔格式無效");
-    if cfg!(target_os = "macos") && stored["wine"].is_null() {
-        stored.as_object_mut().unwrap().remove("wine");
+    let fields = stored.as_object_mut().context("設定檔格式無效")?;
+    let global = global(root)?;
+    for section in COMPATIBILITY_SECTIONS {
+        if let Some(value) = global.get(section).filter(|value| value.is_object()) {
+            fields.insert(section.into(), value.clone());
+        } else if fields.get(section).is_some_and(Value::is_null) {
+            fields.remove(section);
+        }
     }
     merge(&mut config, stored);
-    let global = global(root)?;
     for section in ["game", "launcher"] {
         anyhow::ensure!(config[section].is_object(), "設定檔欄位格式無效");
     }
@@ -92,7 +111,7 @@ pub fn save_profile_update(
     let mut stored = if patch {
         previous
     } else {
-        // 保留舊版設定檔中的全域值，供尚未建立 global.json 的使用者讀取。
+        // Preserve legacy fallback values when replacing the profile settings.
         let mut stored = json!({});
         for (section, field) in [
             ("game", "gamePath"),
@@ -102,6 +121,11 @@ pub fn save_profile_update(
         ] {
             if let Some(value) = previous[section].get(field) {
                 stored[section][field] = value.clone();
+            }
+        }
+        for section in COMPATIBILITY_SECTIONS {
+            if let Some(value) = previous.get(section) {
+                stored[section] = value.clone();
             }
         }
         stored

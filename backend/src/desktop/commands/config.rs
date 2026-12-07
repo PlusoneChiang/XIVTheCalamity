@@ -1,7 +1,7 @@
 use anyhow::Result;
 use reqwest::Url;
 use serde_json::{Value, json};
-use std::{fs, path::Path};
+use std::fs;
 use xivthecalamity::config;
 
 use super::{Desktop, field, ok, unsupported};
@@ -60,25 +60,16 @@ pub(super) fn dispatch(
             ok(value)
         }
         ("PUT", "/api/config/global") => {
-            let valid = body.as_object().is_some_and(|fields| {
-                fields.iter().all(|(field, value)| match field.as_str() {
-                    "gamePath" => value.is_string(),
-                    "developmentMode" | "enablePreRelease" | "showDalamudTab" => value.is_boolean(),
-                    _ => false,
-                })
-            }) && body["gamePath"]
-                .as_str()
-                .is_some_and(|game| game.is_empty() || Path::new(game).is_absolute());
-            if !valid {
+            if let Err(error) = config::validate_global_update(body) {
                 return Ok((
                     400,
-                    json!({"success":false,"error":{"code":"CONFIG_INVALID","message":"全域設定欄位無效，遊戲目錄必須為空或絕對路徑"}}),
+                    json!({"success":false,"error":{"code":"CONFIG_INVALID","message":error.to_string()}}),
                 ));
             }
             let _guard = state.config_write.lock().unwrap();
-            config::write(&root.join("global.json"), body)?;
+            let value = config::save_global_update(root, body.clone())?;
             state.broadcast("config-updated", state.current_config()?);
-            ok(body.clone())
+            ok(value)
         }
         ("PUT" | "PATCH", "/api/config") => {
             let patch = method == "PATCH";
@@ -102,11 +93,8 @@ pub(super) fn dispatch(
         ("POST", "/api/config/reset") => {
             let _guard = state.config_write.lock().unwrap();
             let name = profile()?;
-            config::write(
-                &config::profile_dir(root, &name)?.join("config.json"),
-                &config::defaults(),
-            )?;
-            ok(config::load(root, &name)?)
+            let update = config::validate_profile_update(&config::defaults(), false)?;
+            ok(config::save_profile_update(root, &name, update, false)?)
         }
         ("POST", "/api/config/profiles") => {
             let _guard = state.config_write.lock().unwrap();

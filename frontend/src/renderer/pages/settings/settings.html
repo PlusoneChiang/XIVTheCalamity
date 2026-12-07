@@ -13,10 +13,10 @@
     <!-- Tab Navigation -->
     <nav class="tab-navigation">
       <button class="tab-button active" data-tab="global" data-i18n="settings.tab.global">全域</button>
-      <button class="tab-button" data-tab="profiles" data-i18n="settings.tab.profiles">設定檔</button>
-      <button class="tab-button" data-tab="general" data-i18n="settings.tab.general">一般</button>
       <button class="tab-button platform-darwin" data-tab="wine" data-i18n="settings.tab.wine">Wine</button>
       <button class="tab-button platform-linux" data-tab="protonge" data-i18n="settings.tab.protonge">GE-Proton</button>
+      <button class="tab-button" data-tab="profiles" data-i18n="settings.tab.profiles">設定檔</button>
+      <button class="tab-button" data-tab="general" data-i18n="settings.tab.general">一般</button>
       <button class="tab-button hidden" data-tab="dalamud" data-i18n="settings.tab.dalamud">Dalamud</button>
       <button class="tab-button" data-tab="about" data-i18n="settings.tab.about">關於</button>
     </nav>
@@ -196,17 +196,17 @@
         </div>
 
         <div class="settings-section platform-darwin">
-          <h2 data-i18n="settings.discord_rpc.title">Discord Rich Presence</h2>
+          <h2 class="discord-rpc-heading">
+            <span data-i18n="settings.discord_rpc.title">Discord Rich Presence</span>
+            <span id="discordRpcStatusText" class="discord-rpc-status" role="status" data-i18n="settings.discord_rpc.status_unknown">尚未檢查</span>
+          </h2>
           <div class="form-group">
             <div class="full-width">
               <p class="help-text" data-i18n="settings.discord_rpc.description">安裝 xbridge 以啟用遊戲內 Discord Rich Presence 橋接</p>
             </div>
-            <div class="full-width button-group">
+            <div class="full-width discord-rpc-actions">
               <button id="installDiscordRpcButton" class="btn btn-secondary btn-sm" data-i18n="settings.discord_rpc.install_button">安裝</button>
               <button id="removeDiscordRpcButton" class="btn btn-danger btn-sm" data-i18n="settings.discord_rpc.remove_button">移除</button>
-            </div>
-            <div class="full-width">
-              <p id="discordRpcStatusText" class="help-text" data-i18n="settings.discord_rpc.status_unknown">狀態：尚未檢查</p>
             </div>
           </div>
         </div>

@@ -198,6 +198,42 @@ body {
   gap: 4px;
 }
 
+.discord-rpc-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.discord-rpc-status {
+  margin-inline-start: auto;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.discord-rpc-status[data-status="installed"] {
+  color: #86efac;
+}
+
+.discord-rpc-status[data-status="not_installed"],
+.discord-rpc-status[data-status="error"] {
+  color: #fca5a5;
+}
+
+html[data-theme="light"] .discord-rpc-status[data-status="installed"] {
+  color: #166534;
+}
+
+html[data-theme="light"] .discord-rpc-status[data-status="not_installed"],
+html[data-theme="light"] .discord-rpc-status[data-status="error"] {
+  color: #b91c1c;
+}
+
+.settings-section > .form-group > .discord-rpc-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
 /* Form Groups */
 .form-group label {
   display: block;
