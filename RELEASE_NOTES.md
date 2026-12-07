@@ -1,5 +1,17 @@
 # Release Notes
 
+## v3.0.5
+
+#### 🇹🇼 zh-TW
+
+- MacOS新增實驗性winecx 12.0 RC1 支援 (x86_64/ARM64EC+FEX)，啟用測試模式後可切換。
+- ARM64EC 版需要 Apple 晶片與 macOS 27 以上，並內建 Game Mode 支援。
+
+#### 🇺🇸 English
+
+- Added experimental support for winecx 12.0 RC1 on macOS (x86_64 and ARM64EC + FEX). Enable Test Mode to switch to either build.
+- The ARM64EC build requires a Mac with Apple silicon running macOS 27 or later and includes built-in Game Mode support.
+
 ## v3.0.1
 #### 🇹🇼 zh-TW
 - 修正遊戲程序監控邏輯。
