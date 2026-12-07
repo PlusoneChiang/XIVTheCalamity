@@ -5,7 +5,6 @@
 nixResult="result"
 sourceDir="$nixResult/nix/store"
 targetDir="../wine/x86_64"
-overridesDir="overrides"
 receipt="packaged-nix-output"
 
 if [[ ! -d $sourceDir ]]; then
@@ -40,8 +39,6 @@ rm -rf "$targetDir"
 mkdir -p "$targetDir"
 cp -R "$subDir/"* "$targetDir"
 chmod -R u+w "$targetDir"
-# ARM64／WineD3D 實驗暫停套用外部 overrides。
-# rsync -a "$overridesDir/lib" $targetDir
 
 libDir="$targetDir/lib"
 mkdir -p "$libDir"
