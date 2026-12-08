@@ -40,20 +40,23 @@ struct Desktop {
 
 enum TrackedGame {
     Child(Child),
+    Benchmark(Child),
     External(GameProcess),
 }
 
 impl TrackedGame {
     fn pid(&self) -> u32 {
         match self {
-            Self::Child(child) => child.id(),
+            Self::Child(child) | Self::Benchmark(child) => child.id(),
             Self::External(process) => process.pid,
         }
     }
 
     fn exit_code(&mut self) -> std::io::Result<Option<i32>> {
         match self {
-            Self::Child(child) => Ok(child.try_wait()?.map(|status| status.code().unwrap_or(-1))),
+            Self::Child(child) | Self::Benchmark(child) => {
+                Ok(child.try_wait()?.map(|status| status.code().unwrap_or(-1)))
+            }
             Self::External(process) => Ok((!process.is_running()).then_some(0)),
         }
     }

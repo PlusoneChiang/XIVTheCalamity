@@ -1,11 +1,16 @@
-use std::{ffi::OsString, fs, path::Path, process::Child};
+use std::{
+    ffi::OsString,
+    fs,
+    path::Path,
+    process::{Child, Command},
+};
 
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 
 use crate::{dalamud::inject as dalamud, platform};
 
-fn game_args(session: &str, config_dir: &Path, use_wine: bool) -> Result<Vec<OsString>> {
+pub(super) fn user_path_arg(config_dir: &Path, use_wine: bool) -> Result<String> {
     let config_dir = config_dir
         .to_str()
         .context("遊戲設定路徑含有無法轉換的字元。")?;
@@ -14,6 +19,10 @@ fn game_args(session: &str, config_dir: &Path, use_wine: bool) -> Result<Vec<OsS
     } else {
         config_dir.to_owned()
     };
+    Ok(format!("UserPath={user_path}"))
+}
+
+fn game_args(session: &str, config_dir: &Path, use_wine: bool) -> Result<Vec<OsString>> {
     Ok([
         "DEV.LobbyHost01=neolobby01.ffxiv.com.tw".into(),
         "DEV.LobbyPort01=54994".into(),
@@ -21,7 +30,7 @@ fn game_args(session: &str, config_dir: &Path, use_wine: bool) -> Result<Vec<OsS
         format!("DEV.TestSID={session}"),
         "SYS.resetConfig=0".into(),
         "DEV.SaveDataBankHost=config-dl.ffxiv.com.tw".into(),
-        format!("UserPath={user_path}"),
+        user_path_arg(config_dir, use_wine)?,
     ]
     .into_iter()
     .map(OsString::from)
@@ -81,24 +90,8 @@ pub fn launch(
         direct
     };
     fs::create_dir_all(&user_dir).context("無法建立遊戲設定目錄。")?;
-    // 發布版應用程式沒有終端機，直接將相容層輸出保存在目前後端的日誌目錄。
-    #[cfg(unix)]
-    {
-        let logs = data_dir.join("logs");
-        fs::create_dir_all(&logs)?;
-        let log = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(logs.join("game.log"))?;
-        command
-            .stdout(std::process::Stdio::from(log.try_clone()?))
-            .stderr(std::process::Stdio::from(log));
-    }
-
-    let child = command
-        .env(super::process::GAME_LAUNCH_ID, launch_id)
-        .spawn()
-        .context("無法啟動遊戲。")?;
+    let child =
+        spawn_logged(&mut command, &data_dir, launch_id, "game.log").context("無法啟動遊戲。")?;
     if dalamud_enabled && !entrypoint {
         let config = config.clone();
         let id = child.id();
@@ -111,16 +104,43 @@ pub fn launch(
     Ok(child)
 }
 
-fn direct_command(
+pub(super) fn spawn_logged(
+    command: &mut Command,
+    data_dir: &Path,
+    launch_id: &str,
+    log_file: &str,
+) -> Result<Child> {
+    #[cfg(windows)]
+    let _ = (data_dir, log_file);
+    // 發布版應用程式沒有終端機，直接將相容層輸出保存在目前後端的日誌目錄。
+    #[cfg(unix)]
+    {
+        let logs = data_dir.join("logs");
+        fs::create_dir_all(&logs)?;
+        let log = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(logs.join(log_file))?;
+        command
+            .stdout(std::process::Stdio::from(log.try_clone()?))
+            .stderr(std::process::Stdio::from(log));
+    }
+
+    Ok(command
+        .env(super::process::GAME_LAUNCH_ID, launch_id)
+        .spawn()?)
+}
+
+pub(super) fn direct_command(
     data_dir: &Path,
     config: &Value,
     exe: &Path,
     args: Vec<OsString>,
-) -> Result<std::process::Command> {
+) -> Result<Command> {
     #[cfg(windows)]
     {
         let _ = (data_dir, config);
-        let mut command = std::process::Command::new(exe);
+        let mut command = Command::new(exe);
         command.args(args);
         Ok(command)
     }

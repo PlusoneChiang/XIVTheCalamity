@@ -1,4 +1,5 @@
 mod auth;
+pub mod benchmark;
 mod launch;
 pub mod patch;
 pub mod process;

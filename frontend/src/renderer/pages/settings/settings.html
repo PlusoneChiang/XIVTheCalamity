@@ -69,6 +69,15 @@
             </div>
           </div>
         </div>
+
+        <div class="settings-section">
+          <h2>Benchmark</h2>
+          <div class="form-group">
+            <div class="full-width">
+              <button id="runBenchmarkButton" type="button" class="btn btn-secondary" data-i18n="settings.benchmark.title">執行 Benchmark</button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- General Tab -->
@@ -506,6 +515,72 @@ data-styled.g160[id="sc-1ykasxb-0"]{content:"eDynhg,"}/*!sc*/
       <button id="saveButton" type="button" class="btn btn-primary" data-i18n="button.save">儲存</button>
     </div>
   </div>
+
+  <dialog id="benchmarkDialog" class="notice-dialog" aria-labelledby="benchmarkTitle">
+    <h2 id="benchmarkTitle" data-i18n="settings.benchmark.title">執行 Benchmark</h2>
+    <form id="benchmarkForm" class="form-group">
+      <fieldset>
+        <div>
+          <label for="benchmarkUserPath" data-i18n="settings.benchmark.user_path">測試資料保存目錄</label>
+          <div class="input-with-button">
+            <input id="benchmarkUserPath" type="text" spellcheck="false" required autofocus>
+            <button id="browseBenchmarkUserPath" type="button" data-i18n="settings.general.browse">瀏覽</button>
+          </div>
+        </div>
+        <div>
+          <label for="benchmarkPath" data-i18n="settings.benchmark.path">測試程式執行目錄</label>
+          <div class="input-with-button">
+            <input id="benchmarkPath" type="text" aria-describedby="benchmarkPathHelp" spellcheck="false" required>
+            <button id="browseBenchmarkPath" type="button" data-i18n="settings.general.browse">瀏覽</button>
+          </div>
+          <p id="benchmarkPathHelp" class="help-text" data-i18n="settings.benchmark.path_help">資料夾內須包含 ffxiv-evercold-bench.exe。</p>
+        </div>
+        <div class="benchmark-options">
+          <div>
+            <label for="benchmarkMode" data-i18n="settings.benchmark.mode">執行模式</label>
+            <select id="benchmarkMode">
+              <option value="performance" data-i18n="settings.benchmark.performance">一般跑分</option>
+              <option value="characterCreator" data-i18n="settings.benchmark.character_creator">角色建立</option>
+            </select>
+          </div>
+          <div>
+            <label for="benchmarkDisplay" data-i18n="settings.benchmark.display">顯示模式</label>
+            <select id="benchmarkDisplay">
+              <option value="hd" data-i18n="settings.benchmark.display_hd">視窗 1920 × 1080（HD）</option>
+              <option value="wqhd" data-i18n="settings.benchmark.display_wqhd">視窗 2560 × 1440（WQHD）</option>
+              <option value="borderless" data-i18n="settings.benchmark.display_borderless">無邊框（桌面解析度）</option>
+            </select>
+          </div>
+        </div>
+        <div id="benchmarkAppearanceOptions">
+          <div class="benchmark-options">
+            <div>
+              <label for="benchmarkAppearance" data-i18n="settings.benchmark.appearance">角色外觀</label>
+              <select id="benchmarkAppearance">
+                <option value="" data-i18n="settings.benchmark.default_appearance">預設外觀</option>
+              </select>
+            </div>
+            <div>
+              <label for="benchmarkCostume" data-i18n="settings.benchmark.costume">服裝</label>
+              <select id="benchmarkCostume">
+                <option value="0" data-i18n="settings.benchmark.default_costume">預設服裝</option>
+              </select>
+            </div>
+          </div>
+          <p id="benchmarkOptionsHint" class="help-text" role="status" hidden></p>
+        </div>
+        <label>
+          <input id="benchmarkRecommendedSettings" type="checkbox" checked>
+          <span data-i18n="settings.benchmark.recommended">套用建議設定</span>
+        </label>
+        <p id="benchmarkError" role="alert" hidden></p>
+        <div class="benchmark-actions">
+          <button id="cancelBenchmarkButton" type="button" data-i18n="button.cancel">取消</button>
+          <button type="submit" data-i18n="settings.benchmark.run">執行</button>
+        </div>
+      </fieldset>
+    </form>
+  </dialog>
 
   <!-- Add Profile Modal -->
   <div id="addProfileModal" class="modal-overlay" style="display: none;">

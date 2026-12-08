@@ -15,7 +15,7 @@ use xivthecalamity::{
     },
 };
 
-use super::{Desktop, Message, UpdateGuard, game_path, ok, unsupported};
+use super::{Desktop, Message, UpdateGuard, field, game_path, ok, unsupported};
 use crate::desktop::TrackedGame;
 
 pub(super) fn dispatch(
@@ -66,7 +66,11 @@ pub(super) fn dispatch(
             }
             Value::Null
         }
-        ("POST", "/api/game/launch" | "/api/game/fake-launch") => {
+        ("POST", "/api/game/benchmark/options") => ok(game::benchmark::options(
+            Path::new(field(body, "benchmarkPath")?),
+            Path::new(field(body, "userPath")?),
+        )?),
+        ("POST", "/api/game/launch" | "/api/game/fake-launch" | "/api/game/benchmark") => {
             let mut games = state.games.lock().unwrap();
             anyhow::ensure!(!state.updating.load(Ordering::Acquire), "遊戲更新正在執行");
             anyhow::ensure!(
@@ -76,6 +80,20 @@ pub(super) fn dispatch(
             let config = state.current_config()?;
             #[cfg(target_os = "macos")]
             xivthecalamity::platform::environment::ensure_wine_ready(root, &config)?;
+            let launch_id = launch_id();
+            if path == "/api/game/benchmark" {
+                for game in games.values_mut() {
+                    if matches!(game, TrackedGame::Benchmark(_)) {
+                        anyhow::ensure!(game.exit_code()?.is_some(), "Benchmark 正在執行。");
+                    }
+                }
+                let request =
+                    serde_json::from_value(body.clone()).context("Benchmark 選項格式無效。")?;
+                let child = game::benchmark::launch(&request, root, &config, &launch_id)?;
+                let result = ok(json!({"processId":child.id(),"launchId":launch_id}));
+                games.insert(launch_id, TrackedGame::Benchmark(child));
+                return Ok((200, result));
+            }
             let profile = config::active(root)?;
             let mut launch_config = config.clone();
             launch_config["activeProfile"] = json!(profile);
@@ -89,7 +107,6 @@ pub(super) fn dispatch(
             {
                 let _ = discord::refresh_ipc_path(root);
             }
-            let launch_id = launch_id();
             let mut launched = game::launch(
                 game_path(&config)?,
                 root,

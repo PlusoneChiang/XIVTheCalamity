@@ -510,6 +510,7 @@ function initGlobalTab() {
   });
 
   requireElement('#testLaunchButton').addEventListener('click', handleTestLaunch);
+  initBenchmarkDialog();
 
   requireElement('#browseGamePathButton').addEventListener('click', async () => {
     try {
@@ -536,6 +537,154 @@ function initGlobalTab() {
       }
     } catch (error) {
       console.error('[Settings] Failed to browse game path:', error);
+    }
+  });
+}
+
+function initBenchmarkDialog() {
+  const openButton = requireElement<HTMLButtonElement>('#runBenchmarkButton');
+  const dialog = requireElement<HTMLDialogElement>('#benchmarkDialog');
+  const form = requireElement<HTMLFormElement>('#benchmarkForm');
+  const fields = requireElement<HTMLFieldSetElement>('#benchmarkForm fieldset');
+  const benchmarkPath = requireElement<HTMLInputElement>('#benchmarkPath');
+  const userPath = requireElement<HTMLInputElement>('#benchmarkUserPath');
+  const mode = requireElement<HTMLSelectElement>('#benchmarkMode');
+  const display = requireElement<HTMLSelectElement>('#benchmarkDisplay');
+  const appearance = requireElement<HTMLSelectElement>('#benchmarkAppearance');
+  const costume = requireElement<HTMLSelectElement>('#benchmarkCostume');
+  const appearanceOptions = requireElement('#benchmarkAppearanceOptions');
+  const recommended = requireElement<HTMLInputElement>('#benchmarkRecommendedSettings');
+  const optionsHint = requireElement('#benchmarkOptionsHint');
+  const error = requireElement('#benchmarkError');
+  const overlay = requireElement('#gameRunningOverlay');
+  const runningText = requireElement('#gameRunningText');
+  let optionsRequest = 0;
+
+  function clearOptions() {
+    optionsRequest += 1;
+    appearance.length = costume.length = 1;
+    appearance.disabled = costume.disabled = true;
+    optionsHint.hidden = true;
+  }
+
+  async function refreshOptions() {
+    const previousAppearance = appearance.value;
+    const previousCostume = costume.value;
+    clearOptions();
+    const request = optionsRequest;
+    if (!benchmarkPath.value || !userPath.value) return;
+
+    try {
+      const response = await window.xivtc.backend.call('/api/game/benchmark/options', {
+        method: 'POST',
+        body: { benchmarkPath: benchmarkPath.value, userPath: userPath.value }
+      });
+      const { characters, costumes } = await handleApiResponse<{
+        characters: Array<{ slot: number; name?: string }>;
+        costumes: Array<{ id: number; name?: string }>;
+      }>(response);
+      if (request !== optionsRequest) return;
+
+      for (const { slot, name } of characters) {
+        const label = i18n.t('settings.benchmark.appearance_slot', { slot });
+        appearance.add(new Option(name ? `${label} · ${name}` : label, String(slot)));
+      }
+      for (const { id, name } of costumes) {
+        if (id !== 0) costume.add(new Option(name ?? i18n.t('settings.benchmark.costume_number', { number: id + 1 }), String(id)));
+      }
+      appearance.value = previousAppearance;
+      costume.value = previousCostume;
+      if (appearance.selectedIndex < 0) appearance.selectedIndex = 0;
+      if (costume.selectedIndex < 0) costume.selectedIndex = 0;
+      appearance.disabled = appearance.length === 1;
+      costume.disabled = costume.length === 1;
+    } catch {
+      if (request !== optionsRequest) return;
+      optionsHint.textContent = i18n.t('settings.benchmark.options_unavailable');
+      optionsHint.hidden = false;
+    }
+  }
+
+  openButton.addEventListener('click', () => {
+    error.hidden = true;
+    dialog.showModal();
+    void refreshOptions();
+  });
+  mode.addEventListener('change', () => {
+    appearanceOptions.hidden = mode.value === 'characterCreator';
+  });
+  requireElement('#cancelBenchmarkButton').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('cancel', event => {
+    if (fields.disabled) event.preventDefault();
+  });
+
+  for (const [selector, input] of [
+    ['#browseBenchmarkPath', benchmarkPath],
+    ['#browseBenchmarkUserPath', userPath]
+  ] as const) {
+    input.addEventListener('input', clearOptions);
+    input.addEventListener('change', refreshOptions);
+    requireElement(selector).addEventListener('click', async () => {
+      error.hidden = true;
+      const result = await window.xivtc.selectDirectory({ defaultPath: input.value || undefined });
+      if (result.success && result.path) {
+        if (input.value !== result.path) clearOptions();
+        input.value = result.path;
+        void refreshOptions();
+      } else if (!result.canceled) {
+        error.textContent = i18n.t('settings.benchmark.browse_failed');
+        error.hidden = false;
+      }
+    });
+  }
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (fields.disabled) return;
+    let launched = false;
+    fields.disabled = true;
+    openButton.disabled = true;
+    error.hidden = true;
+    dialog.close();
+    runningText.dataset.i18n = 'settings.benchmark.running';
+    runningText.textContent = i18n.t('settings.benchmark.running');
+    overlay.style.display = 'flex';
+    try {
+      const characterCreator = mode.value === 'characterCreator';
+      const response = await window.xivtc.backend.call('/api/game/benchmark', {
+        method: 'POST',
+        body: {
+          benchmarkPath: benchmarkPath.value,
+          userPath: userPath.value,
+          mode: mode.value,
+          display: display.value,
+          appearanceSlot: !characterCreator && appearance.value ? Number(appearance.value) : null,
+          costume: characterCreator ? 0 : Number(costume.value),
+          recommendedSettings: recommended.checked
+        }
+      });
+      const { launchId } = await handleApiResponse<GameLaunchResult>(response);
+      launched = true;
+      const exitResponse = await window.xivtc.backend.call(`/api/game/wait-exit?launchId=${encodeURIComponent(launchId)}`);
+      const { exitCode } = await handleApiResponse<{ exitCode: number | null }>(exitResponse);
+      if (exitCode !== null && exitCode !== 0) {
+        void showAlert(i18n.t('settings.benchmark.exit_error', { code: exitCode }), { kind: 'warning' });
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (!launched) {
+        error.textContent = message;
+        error.hidden = false;
+      } else {
+        void showAlert(message, { kind: 'error' });
+      }
+    } finally {
+      overlay.style.display = 'none';
+      runningText.dataset.i18n = 'settings.dalamud.game_running';
+      runningText.textContent = i18n.t('settings.dalamud.game_running');
+      fields.disabled = false;
+      openButton.disabled = false;
+      if (!launched) dialog.showModal();
     }
   });
 }

@@ -356,6 +356,51 @@ html[data-theme="light"] .discord-rpc-status[data-status="error"] {
   flex: 1;
 }
 
+#benchmarkDialog form {
+  display: block;
+  margin: 0;
+}
+
+#benchmarkDialog fieldset {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  border: 0;
+}
+
+#benchmarkDialog .input-with-button {
+  margin-block: 4px;
+}
+
+#benchmarkDialog input {
+  min-width: 0;
+}
+
+#benchmarkDialog button {
+  padding-inline: 12px;
+  white-space: nowrap;
+}
+
+.benchmark-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 8px;
+}
+
+#benchmarkDialog select {
+  margin-top: 4px;
+}
+
+#benchmarkOptionsHint {
+  margin-top: 4px;
+}
+
+.benchmark-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 /* Slider Group */
 .slider-group {
   display: flex;
