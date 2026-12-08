@@ -1,5 +1,15 @@
 # Release Notes
 
+## v3.0.6
+
+#### 🇹🇼 zh-TW
+
+- 全域設定新增 FFXIV Evercold 8.0 Benchmark 功能支援。
+
+#### 🇺🇸 English
+
+- Added support for the FFXIV Evercold 8.0 Benchmark in Global Settings.
+
 ## v3.0.5
 
 #### 🇹🇼 zh-TW
