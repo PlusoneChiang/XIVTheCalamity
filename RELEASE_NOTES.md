@@ -1,5 +1,15 @@
 # Release Notes
 
+## v3.0.8
+
+#### 🇹🇼 zh-TW
+
+- 修正 Evercold Benchmark 的角色設定無法套用的問題。
+
+#### 🇺🇸 English
+
+- Fixed an issue where character settings were not applied in the Evercold Benchmark.
+
 ## v3.0.7
 
 #### 🇹🇼 zh-TW
