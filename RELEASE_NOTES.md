@@ -1,5 +1,15 @@
 # Release Notes
 
+## v3.0.7
+
+#### 🇹🇼 zh-TW
+
+- 新增 Evercold Benchmark 圖形設定視窗，可調整細部設定。
+
+#### 🇺🇸 English
+
+- Added a dedicated window to fine-tune graphics settings for the Evercold Benchmark.
+
 ## v3.0.6
 
 #### 🇹🇼 zh-TW
