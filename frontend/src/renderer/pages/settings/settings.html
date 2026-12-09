@@ -521,19 +521,24 @@ data-styled.g160[id="sc-1ykasxb-0"]{content:"eDynhg,"}/*!sc*/
     <form id="benchmarkForm" class="form-group">
       <fieldset>
         <div>
-          <label for="benchmarkUserPath" data-i18n="settings.benchmark.user_path">測試資料保存目錄</label>
+          <label for="benchmarkPath" data-i18n="settings.benchmark.path">Benchmark 根目錄</label>
           <div class="input-with-button">
-            <input id="benchmarkUserPath" type="text" spellcheck="false" required autofocus>
-            <button id="browseBenchmarkUserPath" type="button" data-i18n="settings.general.browse">瀏覽</button>
-          </div>
-        </div>
-        <div>
-          <label for="benchmarkPath" data-i18n="settings.benchmark.path">測試程式執行目錄</label>
-          <div class="input-with-button">
-            <input id="benchmarkPath" type="text" aria-describedby="benchmarkPathHelp" spellcheck="false" required>
+            <input id="benchmarkPath" type="text" aria-describedby="benchmarkPathHelp" spellcheck="false" required autofocus>
             <button id="browseBenchmarkPath" type="button" data-i18n="settings.general.browse">瀏覽</button>
           </div>
           <p id="benchmarkPathHelp" class="help-text" data-i18n="settings.benchmark.path_help">資料夾內須包含 ffxiv-evercold-bench.exe。</p>
+        </div>
+        <div>
+          <label for="benchmarkLocale" data-i18n="settings.benchmark.language">語言</label>
+          <select id="benchmarkLocale">
+            <option value="ja" lang="ja">日本語</option>
+            <option value="en-us" lang="en-US" selected>English (US)</option>
+            <option value="en-gb" lang="en-GB">English (UK)</option>
+            <option value="de" lang="de">Deutsch</option>
+            <option value="fr" lang="fr">Français</option>
+            <option value="zh-cn" lang="zh-CN">简体中文</option>
+            <option value="ko" lang="ko">한국어</option>
+          </select>
         </div>
         <div>
           <label for="benchmarkMode" data-i18n="settings.benchmark.mode">執行模式</label>
@@ -557,7 +562,7 @@ data-styled.g160[id="sc-1ykasxb-0"]{content:"eDynhg,"}/*!sc*/
             <div>
               <label for="benchmarkCostume" data-i18n="settings.benchmark.costume">服裝</label>
               <select id="benchmarkCostume">
-                <option value="0" data-i18n="settings.benchmark.default_costume">職業裝備（預設）</option>
+                <option value="0" data-i18n="settings.benchmark.default_costume">職業專用裝備（等級 110）</option>
               </select>
             </div>
           </div>

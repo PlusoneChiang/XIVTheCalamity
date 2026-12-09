@@ -94,10 +94,10 @@ pub(super) fn dispatch(
             }
             Value::Null
         }
-        ("POST", "/api/game/benchmark/options") => ok(game::benchmark::options(
-            Path::new(field(body, "benchmarkPath")?),
-            Path::new(field(body, "userPath")?),
-        )?),
+        ("POST", "/api/game/benchmark/options") => {
+            let benchmark = Path::new(field(body, "benchmarkPath")?);
+            ok(game::benchmark::options(benchmark)?)
+        }
         ("POST", "/api/game/benchmark/graphics" | "/api/game/benchmark/graphics/save") => {
             let benchmark = Path::new(field(body, "benchmarkPath")?);
             let desktop_size = benchmark_desktop_size(window, &state.current_config()?);
