@@ -1,11 +1,12 @@
 use anyhow::{Result, bail};
 use reqwest::blocking::Client;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::{fmt, path::Path, sync::atomic::AtomicBool};
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use {
     anyhow::{Context, ensure},
+    serde_json::json,
     std::{
         fs::{self, File},
         io::{Read, Write},
@@ -85,7 +86,7 @@ pub fn initialize(
 ) -> Result<&'static str> {
     let completion_key;
     #[cfg(windows)]
-    let _ = (client, data_dir, config, cancelled);
+    let _ = (client, data_dir, config, cancelled, emit);
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     {

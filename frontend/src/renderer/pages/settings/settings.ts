@@ -548,8 +548,8 @@ function initBenchmarkDialog() {
   const form = requireElement<HTMLFormElement>('#benchmarkForm');
   const fields = requireElement<HTMLFieldSetElement>('#benchmarkForm fieldset');
   const benchmarkPath = requireElement<HTMLInputElement>('#benchmarkPath');
-  const userPath = requireElement<HTMLInputElement>('#benchmarkUserPath');
   const graphics = initBenchmarkGraphics(benchmarkPath);
+  const localeSelect = requireElement<HTMLSelectElement>('#benchmarkLocale');
   const mode = requireElement<HTMLSelectElement>('#benchmarkMode');
   const appearance = requireElement<HTMLSelectElement>('#benchmarkAppearance');
   const costume = requireElement<HTMLSelectElement>('#benchmarkCostume');
@@ -568,23 +568,28 @@ function initBenchmarkDialog() {
   }
 
   async function refreshOptions() {
+    const previousLocale = localeSelect.value;
     const previousAppearance = appearance.value;
     const previousCostume = costume.value;
     clearOptions();
     const request = optionsRequest;
-    if (!benchmarkPath.value || !userPath.value) return;
+    if (!benchmarkPath.value) return;
 
     try {
       const response = await window.xivtc.backend.call('/api/game/benchmark/options', {
         method: 'POST',
-        body: { benchmarkPath: benchmarkPath.value, userPath: userPath.value }
+        body: { benchmarkPath: benchmarkPath.value }
       });
-      const { characters, costumes, casting } = await handleApiResponse<{
+      const { characters, costumes, casting, locale } = await handleApiResponse<{
         characters: Array<{ slot: number; name?: string }>;
         costumes: Array<{ id: number }>;
         casting: { slot: number | null; costume: number | null };
+        locale: string;
       }>(response);
       if (request !== optionsRequest) return;
+      if (localeSelect.value === previousLocale && Array.from(localeSelect.options).some(option => option.value === locale)) {
+        localeSelect.value = locale;
+      }
 
       for (const { slot, name } of characters) {
         const label = i18n.t('settings.benchmark.appearance_slot', { slot });
@@ -594,14 +599,9 @@ function initBenchmarkDialog() {
         if (id === 0) continue;
         const nameKey = 'settings.benchmark.costume_' + id;
         const name = i18n.t(nameKey);
+        if (name === nameKey) continue;
         const option = new Option(name, String(id));
         option.dataset.i18n = nameKey;
-        if (name === nameKey) {
-          const params = { number: id + 1 };
-          option.dataset.i18n = 'settings.benchmark.costume_number';
-          option.dataset.i18nOptions = JSON.stringify(params);
-          option.text = i18n.t(option.dataset.i18n, params);
-        }
         costume.add(option);
       }
       appearance.value = casting.slot === null ? previousAppearance : String(casting.slot);
@@ -631,32 +631,30 @@ function initBenchmarkDialog() {
     if (fields.disabled) event.preventDefault();
   });
 
-  for (const [selector, input] of [
-    ['#browseBenchmarkPath', benchmarkPath],
-    ['#browseBenchmarkUserPath', userPath]
-  ] as const) {
-    input.addEventListener('input', () => {
-      clearOptions();
-      if (input === benchmarkPath) graphics.invalidate();
-    });
-    const refreshDirectory = () => {
-      void refreshOptions();
-      if (input === benchmarkPath) void graphics.refresh();
-    };
-    input.addEventListener('change', refreshDirectory);
-    requireElement(selector).addEventListener('click', async () => {
-      error.hidden = true;
-      const result = await window.xivtc.selectDirectory({ defaultPath: input.value || undefined });
-      if (result.success && result.path) {
-        if (input.value !== result.path) clearOptions();
-        input.value = result.path;
-        refreshDirectory();
-      } else if (!result.canceled) {
-        error.textContent = i18n.t('settings.benchmark.browse_failed');
-        error.hidden = false;
+  benchmarkPath.addEventListener('input', () => {
+    clearOptions();
+    graphics.invalidate();
+  });
+  const refreshDirectory = () => {
+    void refreshOptions();
+    void graphics.refresh();
+  };
+  benchmarkPath.addEventListener('change', refreshDirectory);
+  requireElement('#browseBenchmarkPath').addEventListener('click', async () => {
+    error.hidden = true;
+    const result = await window.xivtc.selectDirectory({ defaultPath: benchmarkPath.value || undefined });
+    if (result.success && result.path) {
+      if (benchmarkPath.value !== result.path) {
+        clearOptions();
+        graphics.invalidate();
       }
-    });
-  }
+      benchmarkPath.value = result.path;
+      refreshDirectory();
+    } else if (!result.canceled) {
+      error.textContent = i18n.t('settings.benchmark.browse_failed');
+      error.hidden = false;
+    }
+  });
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -675,7 +673,7 @@ function initBenchmarkDialog() {
         method: 'POST',
         body: {
           benchmarkPath: benchmarkPath.value,
-          userPath: userPath.value,
+          locale: localeSelect.value,
           mode: mode.value,
           appearanceSlot: !characterCreator && appearance.value ? Number(appearance.value) : null,
           costume: characterCreator ? 0 : Number(costume.value)

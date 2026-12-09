@@ -17,6 +17,7 @@ use crate::platform;
 
 const LAUNCHER: &str = "ffxiv-evercold-bench.exe";
 const NATIVE_ENGINE: &str = "game/ffxiv_dx11.exe";
+const USER_DIRECTORY: &str = "FINAL FANTASY XIV - A Realm Reborn (Benchmark)";
 const SETTINGS_FILE: &str = "ffxivbenchmarklauncher.ini";
 const MAX_APPEARANCE_SLOT: u8 = 40;
 const COSTUME_COUNT: u8 = 32;
@@ -24,8 +25,6 @@ const SCREEN_MODE: &str = "SCREENMODE_DX11";
 const SCREEN_WIDTH: &str = "SCREENWIDTH_DX11";
 const SCREEN_HEIGHT: &str = "SCREENHEIGHT_DX11";
 const BORDERLESS: u32 = 2;
-const ENGLISH: u32 = 1;
-const NORTH_AMERICA: u32 = 2;
 
 // INI key, accepted values, and default. Quality settings also use these keys as SYS arguments.
 type GraphicsField = (&'static str, RangeInclusive<u32>, u32);
@@ -64,11 +63,60 @@ enum Mode {
     CharacterCreator,
 }
 
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+enum Locale {
+    Ja,
+    #[default]
+    EnUs,
+    EnGb,
+    De,
+    Fr,
+    ZhCn,
+    Ko,
+}
+
+impl Locale {
+    fn codes(self) -> (u32, u32) {
+        match self {
+            Self::Ja => (0, 1),
+            Self::EnUs => (1, 2),
+            Self::EnGb => (1, 3),
+            Self::De => (2, 3),
+            Self::Fr => (3, 3),
+            Self::ZhCn => (4, 4),
+            Self::Ko => (6, 5),
+        }
+    }
+
+    fn from_ini(lines: &[String]) -> Self {
+        let environment = section(lines, "EVN");
+        let language = ini_number(environment, "LANGUAGE");
+        let region = ini_number(environment, "REGION");
+        [
+            Self::Ja,
+            Self::EnUs,
+            Self::EnGb,
+            Self::De,
+            Self::Fr,
+            Self::ZhCn,
+            Self::Ko,
+        ]
+        .into_iter()
+        .find(|locale| {
+            let (code, area) = locale.codes();
+            language == Some(code) && region == Some(area)
+        })
+        .unwrap_or_default()
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BenchmarkRequest {
     benchmark_path: PathBuf,
-    user_path: PathBuf,
+    #[serde(default)]
+    locale: Locale,
     mode: Mode,
     appearance_slot: Option<u8>,
     costume: u8,
@@ -85,11 +133,6 @@ fn validate_benchmark_path(benchmark: &Path) -> Result<()> {
         "測試程式執行目錄中找不到 {NATIVE_ENGINE}。"
     );
     Ok(())
-}
-
-fn validate_paths(benchmark: &Path, user: &Path) -> Result<()> {
-    ensure!(user.is_absolute(), "測試資料保存目錄必須是絕對路徑。");
-    validate_benchmark_path(benchmark)
 }
 
 fn appearance_files(user: &Path) -> Result<BTreeMap<u8, PathBuf>> {
@@ -137,9 +180,9 @@ fn appearance_name(path: &Path) -> Option<String> {
     (!name.is_empty()).then(|| name.to_owned())
 }
 
-pub fn options(benchmark: &Path, user: &Path) -> Result<Value> {
-    validate_paths(benchmark, user)?;
-    let characters: Vec<_> = appearance_files(user)?
+pub fn options(benchmark: &Path) -> Result<Value> {
+    validate_benchmark_path(benchmark)?;
+    let characters: Vec<_> = appearance_files(&benchmark.join(USER_DIRECTORY))?
         .into_iter()
         .map(|(slot, path)| match appearance_name(&path) {
             Some(name) => json!({ "slot": slot, "name": name }),
@@ -152,6 +195,7 @@ pub fn options(benchmark: &Path, user: &Path) -> Result<Value> {
     Ok(json!({
         "characters": characters,
         "costumes": costumes,
+        "locale": Locale::from_ini(&lines),
         "casting": {
             "slot": ini_number(casting, "CASTING_SAVEDATAINDEX").filter(|&slot| slot <= u32::from(MAX_APPEARANCE_SLOT)),
             "costume": ini_number(casting, "CASTING_EQUIPMENT").filter(|&costume| costume < u32::from(COSTUME_COUNT)),
@@ -216,7 +260,9 @@ pub fn launch(
     launch_id: &str,
     desktop_size: Option<Resolution>,
 ) -> Result<Child> {
-    validate_paths(&request.benchmark_path, &request.user_path)?;
+    validate_benchmark_path(&request.benchmark_path)?;
+    let benchmark = platform::effective_path(&request.benchmark_path, config)?;
+    let user = benchmark.join(USER_DIRECTORY);
     ensure!(
         request.costume < COSTUME_COUNT,
         "無效的 Benchmark 服裝選項。"
@@ -225,13 +271,11 @@ pub fn launch(
         && let Some(slot) = request.appearance_slot
     {
         ensure!(
-            appearance_files(&request.user_path)?.contains_key(&slot),
+            appearance_files(&user)?.contains_key(&slot),
             "找不到選取的角色外觀。"
         );
     }
 
-    let benchmark = platform::effective_path(&request.benchmark_path, config)?;
-    let user = platform::effective_path(&request.user_path, config)?;
     let data_dir = platform::effective_path(data_dir, config)?;
     let exe = benchmark.join(NATIVE_ENGINE);
     let ini = benchmark.join(SETTINGS_FILE);
@@ -269,10 +313,11 @@ impl BenchmarkRequest {
         settings: &GraphicsSettings,
         size: Option<Resolution>,
     ) -> Result<Vec<OsString>> {
+        let (language, region) = self.locale.codes();
         let mut args = vec![
             user_path_arg(user, !cfg!(windows))?,
-            format!("SYS.Language={ENGLISH}"),
-            format!("SYS.Region={NORTH_AMERICA}"),
+            format!("SYS.Language={language}"),
+            format!("SYS.Region={region}"),
             "SYS.UiAssetType=1".to_owned(),
             format!("SYS.ScreenMode={}", settings[SCREEN_MODE]),
         ];
@@ -297,10 +342,11 @@ impl BenchmarkRequest {
 
     fn prepare_ini(&self, lines: &mut Vec<String>, settings: &GraphicsSettings) {
         // The borderless desktop size is applied by the process arguments.
+        let (language, region) = self.locale.codes();
         let environment = settings
             .iter()
             .map(|(&key, &value)| (key, value))
-            .chain([("LANGUAGE", ENGLISH), ("REGION", NORTH_AMERICA)]);
+            .chain([("LANGUAGE", language), ("REGION", region)]);
         update_section(lines, "EVN", environment);
         if matches!(self.mode, Mode::Performance) {
             update_section(
@@ -418,7 +464,6 @@ mod tests {
     fn modes_and_display_have_distinct_arguments() {
         let mut request: BenchmarkRequest = serde_json::from_value(json!({
             "benchmarkPath": "/tmp/benchmark",
-            "userPath": "/tmp/Test Data",
             "mode": "performance",
             "appearanceSlot": 40,
             "costume": 31
@@ -437,7 +482,7 @@ mod tests {
             settings.insert(SCREEN_MODE, mode);
             let args = request
                 .arguments(
-                    &request.user_path,
+                    &request.benchmark_path.join(USER_DIRECTORY),
                     &settings,
                     display_resolution(&settings, desktop),
                 )
@@ -468,7 +513,7 @@ mod tests {
         request.mode = Mode::CharacterCreator;
         let creator = request
             .arguments(
-                &request.user_path,
+                &request.benchmark_path.join(USER_DIRECTORY),
                 &settings,
                 display_resolution(&settings, None),
             )
@@ -485,7 +530,7 @@ mod tests {
     fn preserves_graphics_settings_and_lists_only_benchmark_slots() {
         let root = tempfile::tempdir().unwrap();
         let path = root.path();
-        let user = path.join("User Data");
+        let user = path.join(USER_DIRECTORY);
         fs::create_dir(&user).unwrap();
         for (slot, version, size, offset, name) in [
             (1, 8u32, 212, 0x30, "Dawntrail"),
@@ -504,14 +549,14 @@ mod tests {
         fs::write(user.join("FFXIV_CHARA_BENCH41.dat"), "").unwrap();
         fs::write(user.join("FFXIV_CHARA_01.dat"), "").unwrap();
         assert!(
-            validate_paths(path, &user)
+            validate_benchmark_path(path)
                 .unwrap_err()
                 .to_string()
                 .contains(LAUNCHER)
         );
         fs::write(path.join(LAUNCHER), "").unwrap();
         assert!(
-            validate_paths(path, &user)
+            validate_benchmark_path(path)
                 .unwrap_err()
                 .to_string()
                 .contains(NATIVE_ENGINE)
@@ -520,17 +565,18 @@ mod tests {
         fs::write(path.join(NATIVE_ENGINE), "").unwrap();
         let ini = path.join(SETTINGS_FILE);
         fs::write(&ini, "[EVN]\r\nGraphicsRezoScale=75\r\n[CASTING]\r\nCASTING_SAVEDATAINDEX=2\r\nCASTING_EQUIPMENT=13\r\n[SCORE]\r\nSCORE=1234\r\n[OTHER]\r\nKeep=1\r\n").unwrap();
-        let options = options(path, &user).unwrap();
+        let available = options(path).unwrap();
         assert_eq!(
-            options["characters"],
+            available["characters"],
             json!([
                 { "slot": 1, "name": "Dawntrail" },
                 { "slot": 2, "name": "測試角色" },
                 { "slot": 40 },
             ])
         );
-        assert_eq!(options["casting"], json!({ "slot": 2, "costume": 13 }));
-        assert_eq!(options["costumes"].as_array().unwrap().len(), 32);
+        assert_eq!(available["casting"], json!({ "slot": 2, "costume": 13 }));
+        assert_eq!(available["costumes"].as_array().unwrap().len(), 32);
+        assert_eq!(available["locale"], "en-us");
 
         let mut stored = graphics(path, None, None).unwrap()["settings"].clone();
         assert_eq!(stored["GraphicsRezoScale"], 75);
@@ -548,7 +594,7 @@ mod tests {
 
         let request = BenchmarkRequest {
             benchmark_path: path.to_path_buf(),
-            user_path: user,
+            locale: Locale::EnGb,
             mode: Mode::Performance,
             appearance_slot: Some(40),
             costume: 31,
@@ -566,7 +612,8 @@ mod tests {
         assert!(contents.contains("CASTING_EQUIPMENT=31"));
         assert!(contents.contains("CASTING_SAVEDATAINDEX=40"));
         assert!(contents.contains("LANGUAGE=1"));
-        assert!(contents.contains("REGION=2"));
+        assert!(contents.contains("REGION=3"));
+        assert_eq!(options(path).unwrap()["locale"], "en-gb");
         assert!(contents.contains("[SCORE]\r\nSCORE=1234"));
         assert!(contents.contains("[OTHER]\r\nKeep=1"));
     }
@@ -595,7 +642,7 @@ mod tests {
         fs::write(benchmark.join(NATIVE_ENGINE), "").unwrap();
         let request = BenchmarkRequest {
             benchmark_path: benchmark.clone(),
-            user_path: root.join("Test Data"),
+            locale: Locale::Ko,
             mode: Mode::CharacterCreator,
             appearance_slot: None,
             costume: 0,
@@ -611,8 +658,12 @@ mod tests {
         assert_eq!(lines[0], game.to_str().unwrap());
         assert_eq!(lines[1], root.join("wineprefix").to_str().unwrap());
         assert_eq!(lines[2], benchmark.join(NATIVE_ENGINE).to_str().unwrap());
-        assert_eq!(lines[3], user_path_arg(&request.user_path, true).unwrap());
+        let user = benchmark.join(USER_DIRECTORY);
+        assert!(user.is_dir());
+        assert_eq!(lines[3], user_path_arg(&user, true).unwrap());
         assert!(lines.contains(&"SYS.UiAssetType=1"));
+        assert!(lines.contains(&"SYS.Language=6"));
+        assert!(lines.contains(&"SYS.Region=5"));
         assert!(lines.contains(&"Bench.CharacterCreation=1"));
     }
 }
