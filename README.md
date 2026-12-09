@@ -4,7 +4,7 @@
 
 **Final Fantasy XIV 跨平台登入器**
 
-![Version](https://img.shields.io/badge/version-2.1.0-blue)
+![Version](https://img.shields.io/badge/version-3.0.7-blue)
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
 ![Status](https://img.shields.io/badge/status-Release-brightgreen)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
@@ -29,13 +29,12 @@
 
 - ✅ **全平台支援**：macOS (Apple Silicon)、Linux (x86_64) 與 Windows (x64)
 - ✅ **輕量高效**：擺脫傳統 Electron 的龐大記憶體開銷，開機即啟動
-- ✅ **資安防禦**：前端資源封裝於二進位檔內，防止檔案被改寫或篡改
 - ✅ **現代化介面**：使用 Web 技術打造流暢使用者體驗
 - ✅ **開源透明**：所有程式碼公開，歡迎社群貢獻
 
 **支援平台**：
 - ✅ macOS (Apple Silicon) - 穩定運行 (Wine Crossover + DXMT)
-- ✅ Linux (x86_64) - 穩定運行 (GE-Proton 11 + AppImage)
+- ✅ Linux (x86_64) - 穩定運行 (`GE-Proton11-16` + AppImage)
 - ✅ Windows (x64) - 原生支援 (DirectX)
 
 ---
@@ -46,16 +45,15 @@
 
 - 🎮 **遊戲啟動與環境配置**
   - macOS: Wine Crossover + DXMT (DirectX → Metal)
-  - Linux: GE-Proton 11 + DXVK (DirectX → Vulkan)
+  - Linux: `GE-Proton11-16` + DXVK (DirectX → Vulkan)
   - Windows: 原生 DirectX 執行
   - 自動化 Wine / Proton 環境配置與初始化
-  - 支援 Dalamud 插件框架
 
 - 👥 **多帳號與多設定檔管理**
   - 新增多設定檔（Profiles）獨立配置功能
   - 支援遊戲帳號與特定設定檔關聯綁定
   - 快速切換多個遊戲帳號與獨立設定
-  - AES-256-GCM 高強度加密儲存密碼與 OTP 密鑰
+  - 支援儲存登入資料與 OTP 設定
   - 支援 OTP 自動填入
 
 - 🔄 **遊戲與程式自動更新**
@@ -64,19 +62,15 @@
   - 多執行緒並行下載與斷點續傳
   - 即時進度顯示（速度、剩餘時間、百分比）
 
-- 🔌 **Dalamud 整合支援**
-  - 整合 Dalamud 插件框架（跨平台自建版本）
-  - 自動下載、安裝與跨平台版本管理
-  - 優化 Dalamud 目錄規劃結構
-
 - 🎨 **使用者體驗與主題**
   - 繁體中文 / 英文雙語介面
   - 多款視覺主題切換 (深色 / 淺色 / 節慶主題)
   - 詳細的日誌記錄與錯誤診斷訊息
 
 - 🐧 **Linux 特性與自動化**
-  - GE-Proton 11 自動下載與配置
-  - DXVK/VKD3D 整合、GameMode 支援
+  - `GE-Proton11-16` 自動下載與配置
+  - DXVK/VKD3D 整合
+  - 支援掌機裝置的遊戲模式（Gaming Mode）
   - 提供 AppImage 自動化打包
 
 ---
@@ -88,7 +82,7 @@
 | 平台 | Wine / 相容層版本 | 圖形層 | 音訊處理 |
 |------|-------------------|--------|----------|
 | **macOS** | Wine Crossover (Wine 11) | DXMT (DX→Metal) | Wine 內建 CoreAudio 裝置監聽 |
-| **Linux** | GE-Proton 11 | DXVK (DX→Vulkan) | PulseAudio / PipeWire |
+| **Linux** | `GE-Proton11-16` | DXVK (DX→Vulkan) | PulseAudio / PipeWire |
 | **Windows** | 原生 (Native) | 原生 DirectX | 原生 |
 
 ### 主要組件
@@ -98,7 +92,7 @@
 | **UI 視窗** | Tauri 2 + HTML/CSS/TypeScript | 輕量化跨平台桌面 UI 視窗 |
 | **後端核心** | Rust | 遊戲邏輯、下載更新、平台與帳號管理 |
 | **Wine (macOS)** | Wine Crossover (Fork) | macOS Wine 運行環境 |
-| **Wine (Linux)** | GE-Proton 11 | Linux Wine 運行環境（自動下載 AppImage 包裝）|
+| **Wine (Linux)** | `GE-Proton11-16` | Linux Wine 運行環境（自動下載 AppImage 包裝）|
 
 前端透過 Tauri 的 `invoke` 呼叫 Rust 命令，並透過 `Channel` 接收回應與進度。設定頁 iframe 共用父頁的 IPC 通道。
 
@@ -115,7 +109,6 @@ XIVTheCalamity/
 │       ├── desktop/       # 視窗、IPC 命令與啟動器更新
 │       ├── config/        # 設定檔、驗證與儲存
 │       ├── game/          # 遊戲登入、啟動、下載與補丁
-│       ├── dalamud/       # Dalamud 安裝、更新與注入
 │       └── platform/      # Wine、Proton 與平台相容層
 │
 ├── shared/                # 共用資源 (字型、圖標、預建二進位檔)
@@ -136,10 +129,20 @@ XIVTheCalamity/
 - **網路**：初始化 Wine 時，啟動器會從 GitHub 下載尚未安裝的 Noto Sans TC／SC 字型。
 
 #### Linux 使用者
-- **發行版**：Ubuntu 22.04+ / Fedora 38+ 或 SteamOS (Steam Deck)
-- **架構**：x86_64 (AMD64)
-- **執行方式**：AppImage 已包含 WebKitGTK 等啟動器相依套件。系統無法使用 FUSE 時，可加上 `--appimage-extract-and-run` 啟動。
-- **遊戲環境**：音訊與 Vulkan 驅動由 Linux 系統提供。
+
+Linux 版以 `x86_64`（AMD64）AppImage 發行，內含 WebKitGTK 等啟動器相依套件，理論上可在大多數同架構的 Linux 發行版上執行。常見的發行版包括 Ubuntu 22.04 以上、Fedora 38 以上與 Arch Linux 系列。 [AppImage 封裝說明](https://docs.appimage.org/introduction/index.html)
+
+- 系統無法使用 FUSE 時，可加上 `--appimage-extract-and-run` 啟動。
+- 音訊與 Vulkan 驅動由 Linux 系統提供。
+
+**開發者實測平台**
+
+- Fedora
+- Bazzite（基於 Fedora 的掌機系統）
+- CachyOS（基於 Arch Linux，提供掌機版）
+- SteamOS
+
+若測試或使用時遇到相容性問題，歡迎附上發行版、版本與重現步驟回報。 [GitHub Issues](https://github.com/PlusoneChiang/XIVTheCalamity/issues)
 
 #### Windows 使用者
 - **作業系統**：Windows 10 / 11 64-bit
