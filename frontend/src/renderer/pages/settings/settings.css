@@ -356,12 +356,14 @@ html[data-theme="light"] .discord-rpc-status[data-status="error"] {
   flex: 1;
 }
 
-#benchmarkDialog form {
+#benchmarkDialog form,
+#benchmarkGraphicsForm {
   display: block;
   margin: 0;
 }
 
-#benchmarkDialog fieldset {
+#benchmarkDialog fieldset,
+#benchmarkGraphicsFields {
   display: grid;
   gap: 12px;
   min-width: 0;
@@ -376,7 +378,8 @@ html[data-theme="light"] .discord-rpc-status[data-status="error"] {
   min-width: 0;
 }
 
-#benchmarkDialog button {
+#benchmarkDialog button,
+#benchmarkGraphicsDialog button {
   padding-inline: 12px;
   white-space: nowrap;
 }
@@ -387,7 +390,9 @@ html[data-theme="light"] .discord-rpc-status[data-status="error"] {
   gap: 8px;
 }
 
-#benchmarkDialog select {
+#benchmarkDialog select,
+#benchmarkGraphicsFields input,
+#benchmarkGraphicsFields select {
   margin-top: 4px;
 }
 
@@ -397,8 +402,49 @@ html[data-theme="light"] .discord-rpc-status[data-status="error"] {
 
 .benchmark-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.benchmark-graphics-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#benchmarkGraphicsDialog {
+  width: min(640px, calc(100% - 32px));
+}
+
+#benchmarkDisplayFields > :first-child {
+  grid-column: 1 / -1;
+}
+
+#benchmarkGraphicsFields legend,
+#benchmarkGraphicsFields h3 {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+#benchmarkGraphicsFields legend {
+  margin-bottom: 8px;
+}
+
+#benchmarkGraphicsFields h3 {
+  margin: 4px 0 0;
+}
+
+#benchmarkGraphicsForm > p,
+#benchmarkGraphicsForm > .benchmark-actions {
+  margin-top: 12px;
+}
+
+#benchmarkGraphicsDialog button:disabled,
+#openBenchmarkGraphicsButton:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 /* Slider Group */

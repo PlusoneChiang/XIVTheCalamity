@@ -69,7 +69,7 @@ pub(super) fn dispatch_route(
             ("GET", "/api/update/version" | "/api/update/install")
         )
     {
-        return game::dispatch(state, method, path, &url, message, cancel, &mut event);
+        return game::dispatch(state, window, method, &url, message, cancel, &mut event);
     }
     if path.starts_with("/api/update/") {
         return updater::dispatch(state, window, method, path);

@@ -11,6 +11,7 @@ import i18n from '../../i18n/index.ts';
 import { applyTheme } from '../../utils/theme.ts';
 import { getLastUsedAccount, deleteOTPSecret, getAccountsWithProfiles, bindProfile, unbindProfile } from '../../utils/credentialsStore.ts';
 import { getDalamudVersionDisplay } from './dalamudVersion.ts';
+import { initBenchmarkGraphics } from './benchmarkGraphics.ts';
 
 let currentConfig: AppConfig | null = null;
 let currentGlobalConfig: GlobalConfig | null = null;
@@ -548,12 +549,11 @@ function initBenchmarkDialog() {
   const fields = requireElement<HTMLFieldSetElement>('#benchmarkForm fieldset');
   const benchmarkPath = requireElement<HTMLInputElement>('#benchmarkPath');
   const userPath = requireElement<HTMLInputElement>('#benchmarkUserPath');
+  const graphics = initBenchmarkGraphics(benchmarkPath);
   const mode = requireElement<HTMLSelectElement>('#benchmarkMode');
-  const display = requireElement<HTMLSelectElement>('#benchmarkDisplay');
   const appearance = requireElement<HTMLSelectElement>('#benchmarkAppearance');
   const costume = requireElement<HTMLSelectElement>('#benchmarkCostume');
   const appearanceOptions = requireElement('#benchmarkAppearanceOptions');
-  const recommended = requireElement<HTMLInputElement>('#benchmarkRecommendedSettings');
   const optionsHint = requireElement('#benchmarkOptionsHint');
   const error = requireElement('#benchmarkError');
   const overlay = requireElement('#gameRunningOverlay');
@@ -579,9 +579,10 @@ function initBenchmarkDialog() {
         method: 'POST',
         body: { benchmarkPath: benchmarkPath.value, userPath: userPath.value }
       });
-      const { characters, costumes } = await handleApiResponse<{
+      const { characters, costumes, casting } = await handleApiResponse<{
         characters: Array<{ slot: number; name?: string }>;
-        costumes: Array<{ id: number; name?: string }>;
+        costumes: Array<{ id: number }>;
+        casting: { slot: number | null; costume: number | null };
       }>(response);
       if (request !== optionsRequest) return;
 
@@ -589,11 +590,22 @@ function initBenchmarkDialog() {
         const label = i18n.t('settings.benchmark.appearance_slot', { slot });
         appearance.add(new Option(name ? `${label} · ${name}` : label, String(slot)));
       }
-      for (const { id, name } of costumes) {
-        if (id !== 0) costume.add(new Option(name ?? i18n.t('settings.benchmark.costume_number', { number: id + 1 }), String(id)));
+      for (const { id } of costumes) {
+        if (id === 0) continue;
+        const nameKey = 'settings.benchmark.costume_' + id;
+        const name = i18n.t(nameKey);
+        const option = new Option(name, String(id));
+        option.dataset.i18n = nameKey;
+        if (name === nameKey) {
+          const params = { number: id + 1 };
+          option.dataset.i18n = 'settings.benchmark.costume_number';
+          option.dataset.i18nOptions = JSON.stringify(params);
+          option.text = i18n.t(option.dataset.i18n, params);
+        }
+        costume.add(option);
       }
-      appearance.value = previousAppearance;
-      costume.value = previousCostume;
+      appearance.value = casting.slot === null ? previousAppearance : String(casting.slot);
+      costume.value = casting.costume === null ? previousCostume : String(casting.costume);
       if (appearance.selectedIndex < 0) appearance.selectedIndex = 0;
       if (costume.selectedIndex < 0) costume.selectedIndex = 0;
       appearance.disabled = appearance.length === 1;
@@ -609,6 +621,7 @@ function initBenchmarkDialog() {
     error.hidden = true;
     dialog.showModal();
     void refreshOptions();
+    void graphics.refresh();
   });
   mode.addEventListener('change', () => {
     appearanceOptions.hidden = mode.value === 'characterCreator';
@@ -622,15 +635,22 @@ function initBenchmarkDialog() {
     ['#browseBenchmarkPath', benchmarkPath],
     ['#browseBenchmarkUserPath', userPath]
   ] as const) {
-    input.addEventListener('input', clearOptions);
-    input.addEventListener('change', refreshOptions);
+    input.addEventListener('input', () => {
+      clearOptions();
+      if (input === benchmarkPath) graphics.invalidate();
+    });
+    const refreshDirectory = () => {
+      void refreshOptions();
+      if (input === benchmarkPath) void graphics.refresh();
+    };
+    input.addEventListener('change', refreshDirectory);
     requireElement(selector).addEventListener('click', async () => {
       error.hidden = true;
       const result = await window.xivtc.selectDirectory({ defaultPath: input.value || undefined });
       if (result.success && result.path) {
         if (input.value !== result.path) clearOptions();
         input.value = result.path;
-        void refreshOptions();
+        refreshDirectory();
       } else if (!result.canceled) {
         error.textContent = i18n.t('settings.benchmark.browse_failed');
         error.hidden = false;
@@ -657,10 +677,8 @@ function initBenchmarkDialog() {
           benchmarkPath: benchmarkPath.value,
           userPath: userPath.value,
           mode: mode.value,
-          display: display.value,
           appearanceSlot: !characterCreator && appearance.value ? Number(appearance.value) : null,
-          costume: characterCreator ? 0 : Number(costume.value),
-          recommendedSettings: recommended.checked
+          costume: characterCreator ? 0 : Number(costume.value)
         }
       });
       const { launchId } = await handleApiResponse<GameLaunchResult>(response);
@@ -669,6 +687,8 @@ function initBenchmarkDialog() {
       const { exitCode } = await handleApiResponse<{ exitCode: number | null }>(exitResponse);
       if (exitCode !== null && exitCode !== 0) {
         void showAlert(i18n.t('settings.benchmark.exit_error', { code: exitCode }), { kind: 'warning' });
+      } else if (characterCreator) {
+        await refreshOptions();
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

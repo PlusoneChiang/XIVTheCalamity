@@ -535,22 +535,16 @@ data-styled.g160[id="sc-1ykasxb-0"]{content:"eDynhg,"}/*!sc*/
           </div>
           <p id="benchmarkPathHelp" class="help-text" data-i18n="settings.benchmark.path_help">資料夾內須包含 ffxiv-evercold-bench.exe。</p>
         </div>
-        <div class="benchmark-options">
-          <div>
-            <label for="benchmarkMode" data-i18n="settings.benchmark.mode">執行模式</label>
-            <select id="benchmarkMode">
-              <option value="performance" data-i18n="settings.benchmark.performance">一般跑分</option>
-              <option value="characterCreator" data-i18n="settings.benchmark.character_creator">角色建立</option>
-            </select>
-          </div>
-          <div>
-            <label for="benchmarkDisplay" data-i18n="settings.benchmark.display">顯示模式</label>
-            <select id="benchmarkDisplay">
-              <option value="hd" data-i18n="settings.benchmark.display_hd">視窗 1920 × 1080（HD）</option>
-              <option value="wqhd" data-i18n="settings.benchmark.display_wqhd">視窗 2560 × 1440（WQHD）</option>
-              <option value="borderless" data-i18n="settings.benchmark.display_borderless">無邊框（桌面解析度）</option>
-            </select>
-          </div>
+        <div>
+          <label for="benchmarkMode" data-i18n="settings.benchmark.mode">執行模式</label>
+          <select id="benchmarkMode">
+            <option value="performance" data-i18n="settings.benchmark.performance">一般跑分</option>
+            <option value="characterCreator" data-i18n="settings.benchmark.character_creator">角色建立</option>
+          </select>
+        </div>
+        <div class="benchmark-graphics-summary">
+          <p id="benchmarkGraphicsSummary" class="help-text" aria-live="polite"></p>
+          <button id="openBenchmarkGraphicsButton" type="button" data-i18n="settings.benchmark.graphics.title" disabled>圖形設定</button>
         </div>
         <div id="benchmarkAppearanceOptions">
           <div class="benchmark-options">
@@ -563,22 +557,38 @@ data-styled.g160[id="sc-1ykasxb-0"]{content:"eDynhg,"}/*!sc*/
             <div>
               <label for="benchmarkCostume" data-i18n="settings.benchmark.costume">服裝</label>
               <select id="benchmarkCostume">
-                <option value="0" data-i18n="settings.benchmark.default_costume">預設服裝</option>
+                <option value="0" data-i18n="settings.benchmark.default_costume">職業裝備（預設）</option>
               </select>
             </div>
           </div>
           <p id="benchmarkOptionsHint" class="help-text" role="status" hidden></p>
         </div>
-        <label>
-          <input id="benchmarkRecommendedSettings" type="checkbox" checked>
-          <span data-i18n="settings.benchmark.recommended">套用建議設定</span>
-        </label>
         <p id="benchmarkError" role="alert" hidden></p>
         <div class="benchmark-actions">
           <button id="cancelBenchmarkButton" type="button" data-i18n="button.cancel">取消</button>
           <button type="submit" data-i18n="settings.benchmark.run">執行</button>
         </div>
       </fieldset>
+    </form>
+  </dialog>
+
+  <dialog id="benchmarkGraphicsDialog" class="notice-dialog" aria-labelledby="benchmarkGraphicsTitle">
+    <h2 id="benchmarkGraphicsTitle" data-i18n="settings.benchmark.graphics.title">圖形設定</h2>
+    <form id="benchmarkGraphicsForm" class="form-group">
+      <fieldset id="benchmarkGraphicsFields" disabled>
+        <legend data-i18n="settings.benchmark.graphics.display">顯示</legend>
+        <div id="benchmarkDisplayFields" class="benchmark-options"></div>
+        <p id="benchmarkDesktopSize" class="help-text" hidden></p>
+        <h3 data-i18n="settings.benchmark.graphics.quality">畫質</h3>
+        <div id="benchmarkQualityFields" class="benchmark-options"></div>
+      </fieldset>
+      <p id="benchmarkGraphicsStatus" class="help-text" role="status" hidden></p>
+      <p id="benchmarkGraphicsError" role="alert" hidden></p>
+      <div class="benchmark-actions">
+        <button id="resetBenchmarkGraphicsButton" type="button" data-i18n="settings.benchmark.graphics.reset" disabled>還原預設值</button>
+        <button id="cancelBenchmarkGraphicsButton" type="button" data-i18n="button.cancel">取消</button>
+        <button id="saveBenchmarkGraphicsButton" type="submit" data-i18n="button.save" disabled>儲存</button>
+      </div>
     </form>
   </dialog>
 

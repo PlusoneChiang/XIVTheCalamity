@@ -2,14 +2,17 @@ use anyhow::{Context, Result};
 use reqwest::Url;
 use serde_json::{Value, json};
 use std::{
+    collections::HashMap,
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
 };
+use tauri::WebviewWindow;
 use xivthecalamity::{
     config, discord,
     game::{
         self,
+        benchmark::Resolution,
         process::{ffxiv_uses_installation, find_launched_game, launch_id},
         update,
     },
@@ -18,16 +21,41 @@ use xivthecalamity::{
 use super::{Desktop, Message, UpdateGuard, field, game_path, ok, unsupported};
 use crate::desktop::TrackedGame;
 
+fn benchmark_desktop_size(window: &WebviewWindow, config: &Value) -> Option<Resolution> {
+    let monitor = window.primary_monitor().ok().flatten()?;
+    let size = monitor.size();
+    let scale = if cfg!(target_os = "macos")
+        && config["wine"]["nativeResolution"].as_bool() != Some(true)
+    {
+        monitor.scale_factor()
+    } else {
+        1.0
+    };
+    let width = (f64::from(size.width) / scale).round() as u32;
+    let height = (f64::from(size.height) / scale).round() as u32;
+    (width > 0 && height > 0).then_some(Resolution { width, height })
+}
+
+fn ensure_benchmark_idle(games: &mut HashMap<String, TrackedGame>) -> Result<()> {
+    for game in games.values_mut() {
+        if matches!(game, TrackedGame::Benchmark(_)) {
+            anyhow::ensure!(game.exit_code()?.is_some(), "Benchmark 正在執行。");
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn dispatch(
     state: &Desktop,
+    window: &WebviewWindow,
     method: &str,
-    path: &str,
     url: &Url,
     message: &Message,
     cancel: &AtomicBool,
     event: &mut dyn FnMut(&str, Value),
 ) -> Result<(u16, Value)> {
     let root = &state.root;
+    let path = url.path().trim_end_matches('/');
     let body = &message.body;
     let response = match (method, path) {
         ("GET", "/api/update/version") => {
@@ -70,6 +98,21 @@ pub(super) fn dispatch(
             Path::new(field(body, "benchmarkPath")?),
             Path::new(field(body, "userPath")?),
         )?),
+        ("POST", "/api/game/benchmark/graphics" | "/api/game/benchmark/graphics/save") => {
+            let benchmark = Path::new(field(body, "benchmarkPath")?);
+            let desktop_size = benchmark_desktop_size(window, &state.current_config()?);
+            if path.ends_with("/save") {
+                let mut games = state.games.lock().unwrap();
+                ensure_benchmark_idle(&mut games)?;
+                ok(game::benchmark::graphics(
+                    benchmark,
+                    desktop_size,
+                    Some(&body["settings"]),
+                )?)
+            } else {
+                ok(game::benchmark::graphics(benchmark, desktop_size, None)?)
+            }
+        }
         ("POST", "/api/game/launch" | "/api/game/fake-launch" | "/api/game/benchmark") => {
             let mut games = state.games.lock().unwrap();
             anyhow::ensure!(!state.updating.load(Ordering::Acquire), "遊戲更新正在執行");
@@ -82,14 +125,16 @@ pub(super) fn dispatch(
             xivthecalamity::platform::environment::ensure_wine_ready(root, &config)?;
             let launch_id = launch_id();
             if path == "/api/game/benchmark" {
-                for game in games.values_mut() {
-                    if matches!(game, TrackedGame::Benchmark(_)) {
-                        anyhow::ensure!(game.exit_code()?.is_some(), "Benchmark 正在執行。");
-                    }
-                }
+                ensure_benchmark_idle(&mut games)?;
                 let request =
                     serde_json::from_value(body.clone()).context("Benchmark 選項格式無效。")?;
-                let child = game::benchmark::launch(&request, root, &config, &launch_id)?;
+                let child = game::benchmark::launch(
+                    &request,
+                    root,
+                    &config,
+                    &launch_id,
+                    benchmark_desktop_size(window, &config),
+                )?;
                 let result = ok(json!({"processId":child.id(),"launchId":launch_id}));
                 games.insert(launch_id, TrackedGame::Benchmark(child));
                 return Ok((200, result));
