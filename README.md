@@ -112,9 +112,10 @@ XIVTheCalamity/
 │       └── platform/      # Wine、Proton 與平台相容層
 │
 ├── shared/                # 共用資源 (字型、圖標、預建二進位檔)
-├── wine-builder/          # Wine 編譯工具 (macOS)
 └── scripts/               # 跨平台自動化打包與建置腳本
 ```
+
+macOS 的 Wine runtime 由獨立專案建置與發布。 [ffxiv-wine](https://github.com/PlusoneChiang/ffxiv-wine)
 
 ---
 

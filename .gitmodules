@@ -1,7 +1,0 @@
-[submodule "wine-builder/winecx"]
-	path = wine-builder/winecx
-	url = https://github.com/PlusoneChiang/winecx.git
-[submodule "wine-builder/fex"]
-	path = wine-builder/fex
-	url = https://github.com/PlusoneChiang/FEX.git
-	branch = macos-patched
