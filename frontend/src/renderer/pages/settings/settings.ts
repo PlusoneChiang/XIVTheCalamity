@@ -244,7 +244,7 @@ function populateForm(config: AppConfig | null, applyVisuals = false) {
   
   // Wine settings
   const wineRuntime = requireElement<HTMLSelectElement>('#wineRuntime');
-  wineRuntime.value = config.wine?.runtime ?? 'winecx-11.17';
+  wineRuntime.value = config.wine?.runtime ?? 'ffxiv-wine-11.23-x86_64';
   const gameModeLoader = config.wine?.gameModeLoaderEnabled;
   requireElement('#gameModeLoaderGroup').classList.toggle('hidden', typeof gameModeLoader !== 'boolean');
   requireElement<HTMLInputElement>('#gameModeLoaderEnabled').checked = gameModeLoader === true;
@@ -756,7 +756,6 @@ function initGeneralTab() {
 }
 
 function updateTestModeControls() {
-  updateWineRuntimeDetails();
   const prerelease = requireElement<HTMLInputElement>('#useLatestPreRelease');
   prerelease.disabled = !requireElement<HTMLInputElement>('#testMode').checked;
   if (prerelease.disabled && prerelease.checked) {
@@ -768,20 +767,17 @@ function updateTestModeControls() {
 
 function updateWineRuntimeDetails() {
   const runtime = requireElement<HTMLSelectElement>('#wineRuntime');
-  runtime.disabled = !requireElement<HTMLInputElement>('#testMode').checked;
-  requireElement('#wineRuntimeLocked').hidden = !runtime.disabled;
-  if (runtime.disabled) runtime.value = 'winecx-11.17';
   if (runtime.selectedIndex < 0) runtime.selectedIndex = 0;
 
   const { arch, release, details } = runtime.selectedOptions[0].dataset;
   requireElement('#wineRuntimeArchitecture').textContent = arch ?? '';
   requireElement('#wineRuntimeRelease').textContent = release ?? '';
   const description = requireElement('#wineRuntimeDescription');
-  const detailsKey = details ?? 'settings.wine.runtime_stable_details';
+  const detailsKey = details ?? 'settings.wine.runtime_x86_details';
   description.dataset.i18n = detailsKey;
   description.textContent = i18n.t(detailsKey);
 
-  const isArm64ec = runtime.value === 'winecx-12.0-rc1-arm64ec';
+  const isArm64ec = runtime.value === 'ffxiv-wine-11.23-arm64ec';
   requireElement<HTMLInputElement>('#gameModeLoaderEnabled').disabled = isArm64ec;
   const loaderHelp = requireElement('#gameModeLoaderHelp');
   const helpKey = isArm64ec

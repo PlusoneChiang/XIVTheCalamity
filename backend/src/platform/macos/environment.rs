@@ -12,29 +12,24 @@ use reqwest::blocking::Client;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::config::{WINE_RC_ARM64EC, WINE_RC_X86_64, wine_runtime_id};
+use crate::config::{WINE_ARM64EC, wine_runtime_id};
 use crate::platform::environment::{
     EnvironmentError, check_cancelled, find_runtime, install_staged, progress, with_archive,
 };
 
+const WINE_RELEASE: &str = "v2026.12.12";
+
 pub(in crate::platform) struct WineRuntime {
-    version: &'static str,
     pub arm64ec: bool,
-    marker: &'static str,
+    marker: String,
 }
 
 impl WineRuntime {
     pub fn selected(config: &Value) -> Self {
-        const RC: &str = "v2026.12.07-12.0.rc.1";
-        let (version, arm64ec, marker) = match wine_runtime_id(&config["wine"]) {
-            WINE_RC_X86_64 => (RC, false, WINE_RC_X86_64),
-            WINE_RC_ARM64EC => (RC, true, WINE_RC_ARM64EC),
-            _ => ("v2026.09.16", false, "v2026.09.16"),
-        };
+        let id = wine_runtime_id(&config["wine"]);
         Self {
-            version,
-            arm64ec,
-            marker,
+            arm64ec: id == WINE_ARM64EC,
+            marker: format!("{id}-{WINE_RELEASE}"),
         }
     }
 
@@ -48,10 +43,9 @@ impl WineRuntime {
 
     fn archive(&self) -> (String, String) {
         let arch = if self.arm64ec { "arm64ec" } else { "x86_64" };
-        let name = format!("wine-macos-{arch}-{}.tar.xz", self.version);
+        let name = format!("wine-macos-{arch}-{WINE_RELEASE}.tar.xz");
         let url = format!(
-            "https://github.com/PlusoneChiang/winecx/releases/download/{}/{name}",
-            self.version
+            "https://github.com/PlusoneChiang/ffxiv-wine/releases/download/{WINE_RELEASE}/{name}"
         );
         (name, url)
     }
@@ -96,7 +90,7 @@ impl WineRuntime {
     }
 
     pub fn mark(&self, path: &Path) -> Result<()> {
-        fs::write(path.join(".wine-version"), self.marker)?;
+        fs::write(path.join(".wine-version"), &self.marker)?;
         Ok(())
     }
 }
@@ -537,21 +531,17 @@ mod tests {
     fn selects_fixed_archives_and_distinguishes_runtime_markers() {
         let root = tempfile::tempdir().unwrap();
         let prefix = root.path();
+        fs::write(prefix.join(".wine-version"), "v2026.09.16").unwrap();
         for (id, asset) in [
-            (None, "v2026.09.16/wine-macos-x86_64-v2026.09.16.tar.xz"),
-            (
-                Some(WINE_RC_X86_64),
-                "v2026.12.07-12.0.rc.1/wine-macos-x86_64-v2026.12.07-12.0.rc.1.tar.xz",
-            ),
-            (
-                Some(WINE_RC_ARM64EC),
-                "v2026.12.07-12.0.rc.1/wine-macos-arm64ec-v2026.12.07-12.0.rc.1.tar.xz",
-            ),
+            (None, "wine-macos-x86_64-v2026.12.12.tar.xz"),
+            (Some(WINE_ARM64EC), "wine-macos-arm64ec-v2026.12.12.tar.xz"),
         ] {
             let runtime = WineRuntime::selected(&json!({"wine":{"runtime":id}}));
             assert_eq!(
                 runtime.archive().1,
-                format!("https://github.com/PlusoneChiang/winecx/releases/download/{asset}")
+                format!(
+                    "https://github.com/PlusoneChiang/ffxiv-wine/releases/download/v2026.12.12/{asset}"
+                )
             );
             assert!(!runtime.has_marker(prefix));
             runtime.mark(prefix).unwrap();

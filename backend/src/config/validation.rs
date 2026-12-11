@@ -3,7 +3,7 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
-use super::settings::{COMPATIBILITY_SECTIONS, WINE_RC_ARM64EC, WINE_RC_X86_64, WINE_STABLE};
+use super::settings::{COMPATIBILITY_SECTIONS, parse_wine_runtime_id};
 
 pub fn validate_global_update(body: &Value) -> Result<()> {
     let fields = body.as_object().context("全域設定格式無效")?;
@@ -69,10 +69,7 @@ fn validate_fields(section: &str, value: &Value, patch: bool) -> Result<()> {
             | ("wine" | "protonGe", "wineDebug")
             | ("protonGe", "launchOptions")
             | ("dalamud", "pluginRepoUrl") => value.is_string(),
-            ("wine", "runtime") => matches!(
-                value.as_str(),
-                Some(WINE_STABLE | WINE_RC_X86_64 | WINE_RC_ARM64EC)
-            ),
+            ("wine", "runtime") => value.as_str().and_then(parse_wine_runtime_id).is_some(),
             ("launcher", "encryptedArguments" | "nonZeroExitError" | "exitWithGame")
             | ("dalamud", "enabled" | "safeMode" | "useEntryPoint" | "useLatestPreRelease")
             | (

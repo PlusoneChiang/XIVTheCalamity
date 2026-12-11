@@ -61,43 +61,55 @@ fn macos_game_mode_loader_defaults_on_and_can_be_disabled() {
 
 #[cfg(target_os = "macos")]
 #[test]
-fn wine_runtime_switch_requires_test_mode_and_is_global() {
+fn wine_runtime_is_global_and_independent_of_test_mode() {
     let root = tempfile::tempdir().unwrap();
     let root = root.path();
     create_profile(root, "Raid", false).unwrap();
     write(
         &profile_dir(root, "Raid").unwrap().join("config.json"),
-        &json!({"wine":{"runtime":"winecx-12.0-rc1-x86_64"}}),
+        &json!({"wine":{"runtime":"ffxiv-wine-11.23-arm64ec"}}),
     )
     .unwrap();
     assert_eq!(
         load(root, "Raid").unwrap()["wine"]["runtime"],
-        "winecx-11.17"
+        "ffxiv-wine-11.23-x86_64"
     );
 
-    let mut update = json!({"gamePath":"", "developmentMode":false, "wine":{"runtime":"winecx-12.0-rc1-arm64ec","maxFramerate":120}});
+    let update = json!({"gamePath":"", "developmentMode":false, "wine":{"runtime":"ffxiv-wine-11.23-arm64ec","maxFramerate":120}});
     validate_global_update(&update).unwrap();
-    assert!(save_global_update(root, update.clone()).is_err());
-    update["developmentMode"] = json!(true);
     save_global_update(root, update).unwrap();
     for profile in ["default", "Raid"] {
         assert_eq!(
             load(root, profile).unwrap()["wine"]["runtime"],
-            "winecx-12.0-rc1-arm64ec"
+            "ffxiv-wine-11.23-arm64ec"
         );
     }
 
+    save_global_update(root, json!({"gamePath":"", "developmentMode":true})).unwrap();
     let saved = save_global_update(root, json!({"gamePath":"", "developmentMode":false})).unwrap();
-    assert_eq!(saved["wine"]["runtime"], "winecx-11.17");
+    assert_eq!(saved["wine"]["runtime"], "ffxiv-wine-11.23-arm64ec");
     assert_eq!(saved["wine"]["maxFramerate"], 120);
     assert_eq!(
         load(root, "Raid").unwrap()["wine"]["runtime"],
-        "winecx-11.17"
+        "ffxiv-wine-11.23-arm64ec"
     );
     assert!(
         validate_global_update(&json!({"gamePath":"", "wine":{"runtime":"arbitrary-url"}}))
             .is_err()
     );
+
+    for (legacy, expected) in [
+        ("winecx-11.17", "ffxiv-wine-11.23-x86_64"),
+        ("winecx-12.0-rc1-x86_64", "ffxiv-wine-11.23-x86_64"),
+        ("winecx-12.0-rc1-arm64ec", "ffxiv-wine-11.23-arm64ec"),
+    ] {
+        write(
+            &root.join("global.json"),
+            &json!({"developmentMode":false,"wine":{"runtime":legacy}}),
+        )
+        .unwrap();
+        assert_eq!(load(root, "Raid").unwrap()["wine"]["runtime"], expected);
+    }
 }
 
 #[test]

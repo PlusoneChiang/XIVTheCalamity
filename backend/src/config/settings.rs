@@ -9,17 +9,23 @@ use super::{
 };
 
 pub(super) const COMPATIBILITY_SECTIONS: [&str; 2] = ["wine", "protonGe"];
-pub(crate) const WINE_STABLE: &str = "winecx-11.17";
-pub(crate) const WINE_RC_X86_64: &str = "winecx-12.0-rc1-x86_64";
-pub(crate) const WINE_RC_ARM64EC: &str = "winecx-12.0-rc1-arm64ec";
+pub(crate) const WINE_X86_64: &str = "ffxiv-wine-11.23-x86_64";
+pub(crate) const WINE_ARM64EC: &str = "ffxiv-wine-11.23-arm64ec";
+
+pub(super) fn parse_wine_runtime_id(id: &str) -> Option<&'static str> {
+    match id {
+        WINE_X86_64 | "winecx-11.17" | "winecx-12.0-rc1-x86_64" => Some(WINE_X86_64),
+        WINE_ARM64EC | "winecx-12.0-rc1-arm64ec" => Some(WINE_ARM64EC),
+        _ => None,
+    }
+}
 
 #[cfg(target_os = "macos")]
 pub(crate) fn wine_runtime_id(wine: &Value) -> &'static str {
-    match wine["runtime"].as_str() {
-        Some(WINE_RC_X86_64) => WINE_RC_X86_64,
-        Some(WINE_RC_ARM64EC) => WINE_RC_ARM64EC,
-        _ => WINE_STABLE,
-    }
+    wine["runtime"]
+        .as_str()
+        .and_then(parse_wine_runtime_id)
+        .unwrap_or(WINE_X86_64)
 }
 
 pub(super) const MANAGED_PLUGIN_REPO_URL: &str = concat!(
@@ -32,7 +38,7 @@ pub fn defaults() -> Value {
     json!({
         "game": {"gamePath":"", "region":"TraditionalChinese"},
         "launcher":{"language":"zh-TW","theme":"dark","encryptedArguments":true,"nonZeroExitError":true,"exitWithGame":true,"description":""},
-        "wine": if cfg!(target_os = "macos") { json!({"runtime":WINE_STABLE,"metalFxSpatialFactor":2.0,"hudScale":1.0,"maxFramerate":60,"msync":true,"gameModeLoaderEnabled":true}) } else { Value::Null },
+        "wine": if cfg!(target_os = "macos") { json!({"runtime":WINE_X86_64,"metalFxSpatialFactor":2.0,"hudScale":1.0,"maxFramerate":60,"msync":true,"gameModeLoaderEnabled":true}) } else { Value::Null },
         "protonGe": if cfg!(target_os = "linux") { json!({"esyncEnabled":true,"fsyncEnabled":true,"launchOptions":"%command%"}) } else { Value::Null },
         "dalamud":{"enabled":false,"injectDelay":5000,"useEntryPoint":true,"pluginRepoUrl":MANAGED_PLUGIN_REPO_URL}
     })
@@ -61,16 +67,11 @@ pub fn save_global_update(root: &Path, mut update: Value) -> Result<Value> {
             update[section] = value.clone();
         }
     }
+    #[cfg(target_os = "macos")]
+    if let Some(wine) = update.get_mut("wine").filter(|wine| wine.is_object()) {
+        wine["runtime"] = json!(wine_runtime_id(wine));
+    }
     if update["developmentMode"].as_bool() != Some(true) {
-        #[cfg(target_os = "macos")]
-        {
-            let runtime = wine_runtime_id(&update["wine"]);
-            anyhow::ensure!(
-                runtime == WINE_STABLE || runtime == wine_runtime_id(&previous["wine"]),
-                "請在全域設定勾選測試模式，以切換 Wine 版本。"
-            );
-            use_stable_wine(&mut update);
-        }
         if previous["developmentMode"].as_bool() == Some(true) {
             for name in profile_names(root)? {
                 let path = profile_dir(root, &name)?.join("config.json");
@@ -127,19 +128,14 @@ fn effective_config(root: &Path, mut stored: Value) -> Result<Value> {
         config["launcher"][key] = global[key].clone();
     }
     apply_managed_fields(&mut config);
+    #[cfg(target_os = "macos")]
+    if let Some(wine) = config.get_mut("wine").filter(|wine| wine.is_object()) {
+        wine["runtime"] = json!(wine_runtime_id(wine));
+    }
     if global["developmentMode"].as_bool() != Some(true) {
-        #[cfg(target_os = "macos")]
-        use_stable_wine(&mut config);
         config["dalamud"]["useLatestPreRelease"] = json!(false);
     }
     Ok(config)
-}
-
-#[cfg(target_os = "macos")]
-fn use_stable_wine(config: &mut Value) {
-    if wine_runtime_id(&config["wine"]) != WINE_STABLE {
-        config["wine"]["runtime"] = json!(WINE_STABLE);
-    }
 }
 
 fn apply_managed_fields(config: &mut Value) {

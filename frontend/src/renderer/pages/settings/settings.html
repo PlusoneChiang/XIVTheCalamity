@@ -156,21 +156,19 @@
             <div class="full-width wine-runtime-row">
               <div class="wine-runtime-field">
                 <label for="wineRuntime" data-i18n="settings.wine.runtime">Wine 版本</label>
-                <select id="wineRuntime" aria-describedby="wineRuntimeDetails wineRuntimeHelp" disabled>
-                  <option value="winecx-11.17" data-i18n="settings.wine.runtime_stable" data-arch="x86_64" data-release="v2026.09.16" data-details="settings.wine.runtime_stable_details">winecx 11.17</option>
-                  <option value="winecx-12.0-rc1-x86_64" data-i18n="settings.wine.runtime_x86" data-arch="x86_64" data-release="v2026.12.07-12.0.rc.1" data-details="settings.wine.runtime_x86_details">winecx 12.0 RC1 (x86_64) · 實驗性</option>
-                  <option value="winecx-12.0-rc1-arm64ec" data-i18n="settings.wine.runtime_arm" data-arch="ARM64EC" data-release="v2026.12.07-12.0.rc.1" data-details="settings.wine.runtime_arm_details">winecx 12.0 RC1 (ARM64EC) · 實驗性</option>
+                <select id="wineRuntime" aria-describedby="wineRuntimeDetails wineRuntimeHelp">
+                  <option value="ffxiv-wine-11.23-x86_64" data-i18n="settings.wine.runtime_x86" data-arch="x86_64" data-release="v2026.12.12" data-details="settings.wine.runtime_x86_details">ffxiv-wine 11.23 (x86_64)</option>
+                  <option value="ffxiv-wine-11.23-arm64ec" data-i18n="settings.wine.runtime_arm" data-arch="ARM64EC" data-release="v2026.12.12" data-details="settings.wine.runtime_arm_details">ffxiv-wine 11.23 (ARM64EC)</option>
                 </select>
                 <p id="wineRuntimeHelp" class="help-text" data-i18n="settings.wine.runtime_help">儲存或套用版本變更後，啟動器會下載所選版本並重建 Wine Prefix。遊戲執行中時，會等到遊戲關閉。</p>
-                <p id="wineRuntimeLocked" class="help-text" data-i18n="settings.wine.runtime_locked">請在全域設定勾選測試模式，以切換 Wine 版本。</p>
               </div>
               <dl id="wineRuntimeDetails" class="wine-runtime-details" aria-live="polite">
                 <dt data-i18n="settings.wine.runtime_architecture">架構</dt>
                 <dd id="wineRuntimeArchitecture">x86_64</dd>
                 <dt data-i18n="settings.wine.runtime_release">版本</dt>
-                <dd id="wineRuntimeRelease">v2026.09.16</dd>
+                <dd id="wineRuntimeRelease">v2026.12.12</dd>
                 <dt data-i18n="settings.wine.runtime_description">說明</dt>
-                <dd id="wineRuntimeDescription" data-i18n="settings.wine.runtime_stable_details">winecx 11.17 穩定版本，包含 DXMT。</dd>
+                <dd id="wineRuntimeDescription" data-i18n="settings.wine.runtime_x86_details">ffxiv-wine 11.23，透過 Rosetta 執行並包含 DXMT。</dd>
               </dl>
             </div>
             <div id="gameModeLoaderGroup" class="full-width hidden">
