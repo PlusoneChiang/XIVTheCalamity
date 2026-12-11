@@ -172,6 +172,9 @@ async function init() {
     }
   });
   
+  // Hidden WebViews can suspend animation frames, so reveal after DOM setup.
+  await window.xivtc.backend.call('/api/window/login-ready', { method: 'POST' });
+
   // === Sequential initialization pipeline ===
   // Each step must complete before the next starts
   

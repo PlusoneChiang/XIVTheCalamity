@@ -1,5 +1,5 @@
-use std::{fs, sync::Arc};
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+use std::{fs, sync::Arc, thread, time::Duration};
+use tauri::{Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use super::{Desktop, ipc};
 #[cfg(target_os = "windows")]
@@ -38,6 +38,20 @@ fn allowed_navigation(url: &reqwest::Url) -> bool {
                 url.path(),
                 "/recaptcha/enterprise/anchor" | "/recaptcha/enterprise/bframe"
             ))
+}
+
+impl Desktop {
+    pub(super) fn show_main_window(&self, window: &WebviewWindow) -> tauri::Result<()> {
+        let mut shown = self.main_window_shown.lock().unwrap();
+        if !*shown {
+            window.show()?;
+            *shown = true;
+            if let Err(error) = window.set_focus() {
+                eprintln!("Failed to focus the main window: {error}");
+            }
+        }
+        Ok(())
+    }
 }
 
 pub(crate) fn run() {
@@ -79,7 +93,7 @@ pub(crate) fn run() {
             if let Err(error) = state.prune_logs() {
                 eprintln!("無法清理舊版後端日誌：{error}");
             }
-            app.manage(state);
+            app.manage(state.clone());
             let os = if cfg!(target_os = "macos") {
                 "darwin"
             } else if cfg!(target_os = "windows") {
@@ -98,6 +112,7 @@ pub(crate) fn run() {
                 .title("XIV The Calamity")
                 .inner_size(910., 682.)
                 .center()
+                .visible(false)
                 .resizable(false)
                 .maximizable(false)
                 .decorations(cfg!(target_os = "macos"))
@@ -111,7 +126,7 @@ pub(crate) fn run() {
             let builder = builder
                 .title_bar_style(tauri::TitleBarStyle::Overlay)
                 .hidden_title(true);
-            let _window = builder.build()?;
+            let window = builder.build()?;
             #[cfg(target_os = "windows")]
             {
                 let assets = app.asset_resolver();
@@ -119,8 +134,15 @@ pub(crate) fn run() {
                 let settings = assets
                     .get("settings.html".into())
                     .context("缺少設定頁資源")?;
-                windows_origin::open(&_window, login.bytes, settings.bytes)?;
+                windows_origin::open(&window, login.bytes, settings.bytes)?;
             }
+            // Reveal the window even if the WebView cannot run the login module.
+            thread::spawn(move || {
+                thread::sleep(Duration::from_secs(8));
+                if let Err(error) = state.show_main_window(&window) {
+                    eprintln!("Failed to show the main window: {error}");
+                }
+            });
             Ok(())
         })
         .run(tauri::generate_context!())

@@ -27,6 +27,7 @@ pub(super) use window::run;
 
 struct Desktop {
     root: PathBuf,
+    main_window_shown: Mutex<bool>,
     http: Client,
     games: Mutex<HashMap<String, TrackedGame>>,
     subscribers: Mutex<HashMap<Key, Channel<Value>>>,
@@ -66,6 +67,7 @@ impl Desktop {
     fn new() -> Result<Self> {
         Ok(Self {
             root: config::root()?,
+            main_window_shown: Mutex::new(false),
             http: Client::builder()
                 .user_agent("XIVTheCalamity")
                 .connect_timeout(Duration::from_secs(20))

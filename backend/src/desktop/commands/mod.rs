@@ -57,6 +57,14 @@ pub(super) fn dispatch_route(
     {
         return config::dispatch(state, method, path, &url, body);
     }
+    if (method, path) == ("POST", "/api/window/login-ready") {
+        anyhow::ensure!(
+            window.url()?.path() == "/login.html",
+            "僅登入頁可顯示主視窗"
+        );
+        state.show_main_window(window)?;
+        return Ok((200, ok(Value::Null)));
+    }
     if path.starts_with("/api/app/")
         || path.starts_with("/api/window/")
         || path.starts_with("/api/shell/")
