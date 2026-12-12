@@ -1,5 +1,19 @@
 # Release Notes
 
+## v3.1.0
+
+#### 🇹🇼 zh-TW
+
+- macOS 執行環境升級為 ffxiv-wine 11.23（`v2026.12.12`），並正式提供雙架構版本。
+- 修正 wine 對於 Steam Controller 相容性問題。
+- 修正 macOS 上 Wine 視窗觸發 Autofill 後造成的背景執行緒卡住問題。
+
+#### 🇺🇸 English
+
+- Updated the macOS runtime to ffxiv-wine 11.23 (`v2026.12.12`), with official builds for both x86_64 and ARM64EC.
+- Fixed Steam Controller compatibility in Wine.
+- Fixed an issue where the macOS AutoFill helper could linger in the background after being triggered by a Wine window.
+
 ## v3.0.8
 
 #### 🇹🇼 zh-TW
