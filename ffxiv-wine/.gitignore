@@ -1,0 +1,41 @@
+# Build outputs
+Release/
+/wine/
+/proton-ge/
+/proton/
+
+# Built binaries in shared resources (copied during build)
+shared/resources/bin/
+
+
+# Documentation (開發文件不上傳)
+docs/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+._*
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# User data
+*.user
+*.suo
+
+# Temporary files
+*.tmp
+*~
+
+# Temporary files and test scripts
+temp/
+RefProjects/
+
+.codegraph
+AGENTS.md

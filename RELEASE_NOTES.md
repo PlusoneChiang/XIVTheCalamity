@@ -1,5 +1,17 @@
 # Release Notes
 
+## v3.1.1
+
+#### 🇹🇼 zh-TW
+
+- 新增「星芒祭」主題。可在「設定 → 一般 → 主題設定」切換。
+- 統一跨平台視覺樣式。
+
+#### 🇺🇸 English
+
+- Added the Starlight Celebration theme. Select it under Settings → General → Theme.
+- Unified the launcher's appearance across platforms.
+
 ## v3.1.0
 
 #### 🇹🇼 zh-TW
