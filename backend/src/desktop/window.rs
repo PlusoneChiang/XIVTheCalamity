@@ -1,5 +1,7 @@
 use std::{fs, sync::Arc, thread, time::Duration};
-use tauri::{Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{
+    Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, webview::PageLoadEvent,
+};
 
 use super::{Desktop, ipc};
 #[cfg(target_os = "windows")]
@@ -38,6 +40,15 @@ fn allowed_navigation(url: &reqwest::Url) -> bool {
                 url.path(),
                 "/recaptcha/enterprise/anchor" | "/recaptcha/enterprise/bframe"
             ))
+}
+
+fn update_focus_style(window: &WebviewWindow, focused: bool) {
+    if let Err(error) = window.eval(format!(
+        "document.documentElement?.toggleAttribute('data-inactive', {})",
+        !focused
+    )) {
+        eprintln!("無法更新視窗焦點樣式：{error}");
+    }
 }
 
 impl Desktop {
@@ -79,6 +90,14 @@ pub(crate) fn run() {
                 .unwrap()
         })
         .invoke_handler(tauri::generate_handler![ipc::dispatch])
+        .on_window_event(|window, event| {
+            if window.label() == "main"
+                && let WindowEvent::Focused(focused) = event
+                && let Some(main) = window.get_webview_window("main")
+            {
+                update_focus_style(&main, *focused);
+            }
+        })
         .setup(|app| {
             let state = Arc::new(Desktop::new()?);
             fs::create_dir_all(&state.root)?;
@@ -118,6 +137,13 @@ pub(crate) fn run() {
                 .resizable(false)
                 .maximizable(false)
                 .decorations(false)
+                .on_page_load(|window, payload| {
+                    if payload.event() == PageLoadEvent::Finished
+                        && let Ok(focused) = window.is_focused()
+                    {
+                        update_focus_style(&window, focused);
+                    }
+                })
                 .on_navigation(allowed_navigation)
                 .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
                 .build()?;

@@ -18,6 +18,10 @@ html {
     --launcher-card-radius: 16px;
 }
 
+html[data-inactive] {
+    filter: grayscale(100%);
+}
+
 /* Draggable Title Bar */
 .title-bar {
     position: fixed;
