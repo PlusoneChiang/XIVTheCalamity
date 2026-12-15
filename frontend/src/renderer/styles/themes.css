@@ -61,8 +61,63 @@ html[data-theme="light"] {
   --color-btn-secondary-text:   #333333;
 }
 
+/* Starlight Celebration */
+html[data-theme="winter"] {
+  --seasonal-mask: url('../../../resources/snowflake.png');
+  --news-bg: rgba(12, 27, 48, 0.75);
+  --news-text: #edf6ff;
+  --news-muted: #aec4db;
+  --news-accent: #91dfff;
+  --news-surface: #182e48;
+  --news-selected: #234863;
+  --news-hover: #1b3854;
+  --news-border: #33516d;
+  --news-badge-bg: #153951;
+  --news-badge-border: #42799a;
+  --notice-bg: #10243d;
+  --color-btn-secondary-bg: rgba(133, 203, 255, 0.12);
+  --color-btn-secondary-border: rgba(158, 217, 255, 0.28);
+}
+
+html[data-theme="winter"] .container {
+  --seasonal-color: linear-gradient(135deg, #133150, #051125 65%, #18425d);
+  background: linear-gradient(135deg, rgba(19, 49, 80, 0.5), rgba(5, 17, 37, 0.5) 65%, rgba(24, 66, 93, 0.5));
+}
+
+html[data-theme="winter"] .settings-container {
+  background: rgba(6, 21, 42, 0.7);
+}
+
+html[data-theme="winter"] :is(.login-container, .loading-container, .success-container) {
+  background: rgba(14, 36, 62, 0.5);
+}
+
+html[data-theme="winter"] .tab-content-container {
+  background: rgba(12, 29, 52, 0.65);
+}
+
+html[data-theme="winter"] :is(.login-container, .loading-container, .success-container, .tab-content-container) {
+  border-color: var(--color-btn-secondary-border);
+}
+
+html[data-theme="winter"] .tab-button.active {
+  background: var(--news-selected);
+  border-color: var(--news-badge-border);
+  color: var(--news-accent);
+}
+
+html[data-theme="winter"] .btn-primary {
+  background: linear-gradient(#21749a, #15577e);
+  border-color: var(--news-badge-border);
+}
+
+html[data-theme="winter"] .btn-primary:enabled:hover {
+  background: linear-gradient(#257da3, #196890);
+}
+
 /* Valentine */
 html[data-theme="valentine"] {
+  --seasonal-mask: url('../../../resources/valentine.png');
   --notice-bg:           #3b262e;
   /* 本機公告卡片使用對應主題的高對比配色。 */
   --news-bg: #fff2f5;
@@ -92,6 +147,15 @@ html[data-theme="valentine"] {
 /* ================================================================
  * SHARED RULES: apply to BOTH pages
  * ================================================================ */
+
+/* Each document paints its own glass base below its theme. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.2);
+}
 
 .notice-dialog {
   box-sizing: border-box;

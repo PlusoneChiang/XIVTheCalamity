@@ -267,7 +267,6 @@ pub(super) fn dispatch(
             window.close()?;
             json!({"success":true})
         }
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
         ("POST", "/api/window/minimize") => {
             window.minimize()?;
             json!({"success":true})

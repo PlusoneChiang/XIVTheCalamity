@@ -73,15 +73,13 @@ async function init() {
       window.xivtc.backend.call('/api/window/start-drag', { method: 'POST' });
     }
   });
-  if (platform === 'win32' || platform === 'linux') {
-    document.documentElement.classList.add('frameless-window');
-    requireElement('#minimizeBtn').addEventListener('click', () => {
-      window.xivtc.backend.call('/api/window/minimize', { method: 'POST' });
-    });
-    requireElement('#closeBtn').addEventListener('click', () => {
-      window.xivtc.closeWindow();
-    });
-  }
+  document.documentElement.classList.add('frameless-window');
+  requireElement('#minimizeBtn').addEventListener('click', () => {
+    window.xivtc.backend.call('/api/window/minimize', { method: 'POST' });
+  });
+  requireElement('#closeBtn').addEventListener('click', () => {
+    window.xivtc.closeWindow();
+  });
 
   console.log('[Login] xivtc is available');
   
@@ -498,7 +496,8 @@ function openSettingsModal() {
   // Load settings.html into iframe (triggers the load event above)
   iframe.src = `settings.html?platform=${platform}`;
 
-  modal.style.display = 'flex';
+  requireElement('.container').inert = true;
+  modal.hidden = false;
 }
 
 /**
@@ -510,7 +509,8 @@ function closeSettingsModal() {
   const iframe = document.querySelector<HTMLIFrameElement & { _settingsLoadHandler?: () => void }>('#settingsFrame');
   if (!modal || !iframe) return;
 
-  modal.style.display = 'none';
+  modal.hidden = true;
+  requireElement('.container').inert = false;
   iframe.src = ''; // Unload settings frame
   console.log('[Login] Closed settings modal');
 }

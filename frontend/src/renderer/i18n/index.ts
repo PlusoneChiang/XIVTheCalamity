@@ -260,6 +260,7 @@ const translations = {
     'settings.general.theme_dark': '深色',
     'settings.general.theme_light': '淺色',
     'settings.general.theme_valentine': '戀人節 💕',
+    'settings.general.theme_winter': '星芒祭 ❄️',
     
     // Konami Code
     'settings.konami.description': '是否啟用 Dalamud 擴充套件框架？',
@@ -863,6 +864,7 @@ const translations = {
     'settings.general.theme_dark': 'Dark',
     'settings.general.theme_light': 'Light',
     'settings.general.theme_valentine': "Valentine's Day 💕",
+    'settings.general.theme_winter': "Starlight Celebration ❄️",
     
     // Konami Code
     'settings.konami.description': 'Enable the Dalamud plugin framework?',

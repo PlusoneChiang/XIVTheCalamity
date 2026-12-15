@@ -52,8 +52,6 @@ html {
     border-radius: 15px;
     cursor: pointer;
     transition: all 0.2s ease;
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
     box-shadow: 
         0 4px 16px rgba(0, 0, 0, 0.3),
         inset 0 1px 1px rgba(255, 255, 255, 0.3),
@@ -93,12 +91,32 @@ html {
     clip-path: inset(0 round var(--launcher-card-radius));
 }
 
-.frameless-window .title-bar {
+/* Paint the glass rim above the page and iframe without intercepting clicks. */
+.frameless-window::after,
+.settings-modal-content::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    border-radius: var(--launcher-card-radius);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.32),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+        inset 0 3px 6px -2px rgba(255, 255, 255, 0.18),
+        inset 0 -2px 4px -2px rgba(255, 255, 255, 0.14);
+}
+
+.settings-modal-content::after {
+    border-radius: inherit;
+}
+
+.frameless-window body:not(.platform-darwin) .title-bar {
     left: 114px;
     right: 114px;
 }
 
-.frameless-window .test-progress-btn {
+.frameless-window body:not(.platform-darwin) .test-progress-btn {
     left: 10px;
     right: auto;
 }
@@ -130,7 +148,7 @@ html {
     background: var(--color-btn-secondary-border);
 }
 
-.window-controls #closeBtn:hover {
+body:not(.platform-darwin) .window-controls #closeBtn:hover {
     background: #c42b36;
     color: #fff;
 }
@@ -138,6 +156,61 @@ html {
 .window-controls button:disabled {
     opacity: 0.4;
     cursor: default;
+}
+
+.platform-darwin .window-controls {
+    left: 12px;
+    right: auto;
+    top: 9px;
+    gap: 0;
+}
+
+.platform-darwin .window-controls button,
+.platform-darwin .window-controls button:hover:not(:disabled) {
+    width: 23px;
+    height: 24px;
+    border: none;
+    background: transparent;
+    opacity: 1;
+}
+
+.platform-darwin .window-controls span {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #ffbd2e;
+    box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.2);
+    position: relative;
+    font-size: 0;
+}
+
+.platform-darwin #closeBtn {
+    order: -1;
+}
+
+.platform-darwin #closeBtn span {
+    background: #ff5f57;
+}
+
+.platform-darwin #maximizeBtn span {
+    background: #8e8e93;
+}
+
+.platform-darwin .window-controls:is(:hover, :focus-within) button:enabled span::before,
+.platform-darwin .window-controls:is(:hover, :focus-within) #closeBtn span::after {
+    content: "";
+    position: absolute;
+    inset: 6px 3px;
+    border-radius: 1px;
+    background: rgba(0, 0, 0, 0.72);
+}
+
+.platform-darwin #closeBtn span::before {
+    transform: rotate(45deg);
+}
+
+.platform-darwin #closeBtn span::after {
+    transform: rotate(-45deg);
 }
 
 /* Title Bar Info Card */
@@ -155,8 +228,6 @@ html {
         rgba(191, 191, 191, 0.12) 100%);
     border-radius: 15px;
     border: 1px solid rgba(255, 255, 255, 0.15);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
     box-shadow: 
         0 4px 16px rgba(0, 0, 0, 0.4),
         inset 0 1px 1px rgba(255, 255, 255, 0.3),
@@ -253,9 +324,7 @@ html {
 
 body {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
-    background: rgba(64, 64, 64, 0.4);
-    backdrop-filter: blur(40px);
-    -webkit-backdrop-filter: blur(40px);
+    background: transparent;
     color: #ffffff;
     overflow: hidden;
     height: 100vh;
@@ -264,30 +333,48 @@ body {
     padding: 0;
 }
 
-/* Container Layout */
-.container {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    padding: 10px;
-    overflow: hidden;
+/* Blur the settings backdrop outside its iframe so it can sample the login page. */
+.settings-modal-content,
+body::before {
+    -webkit-backdrop-filter: blur(40px);
+    backdrop-filter: blur(40px);
 }
 
-/* 在 container 上创建背景层并应用遮罩 */
-.container::before {
+html:is([data-theme="valentine"], [data-theme="winter"]) body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+    -webkit-mask: var(--seasonal-mask) center / contain no-repeat;
+    mask: var(--seasonal-mask) center / contain no-repeat;
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+}
+
+html:is([data-theme="valentine"], [data-theme="winter"]) :is(body, .container)::before {
+    -webkit-mask: linear-gradient(#000, #000), var(--seasonal-mask) center / contain no-repeat;
+    mask: linear-gradient(#000, #000), var(--seasonal-mask) center / contain no-repeat;
+    -webkit-mask-composite: source-out;
+    mask-composite: exclude;
+}
+
+/* Outside the cutouts, 60% over the 50% base gives 80% opacity. */
+html:is([data-theme="valentine"], [data-theme="winter"]) .container::before {
     content: '';
     position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.5);
-    backdrop-filter: blur(40px);
-    -webkit-backdrop-filter: blur(40px);
-    z-index: 0;
+    inset: 0;
     pointer-events: none;
+    background: var(--seasonal-color);
+    opacity: 0.6;
+}
+
+.container {
+    position: absolute;
+    inset: 0;
+    padding: 10px;
+    overflow: hidden;
+    background: rgba(0, 0, 0, 0.8);
 }
 
 /* News Section (Left 60%) - Card Style */
@@ -321,8 +408,6 @@ body {
     background: rgba(191, 191, 191, 0.4);
     border-radius: var(--launcher-card-radius);
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
     border: 1px solid rgba(255, 255, 255, 0.15);
 }
 
@@ -1007,8 +1092,6 @@ html[data-theme="dark"] :is(.login-container, .loading-container, .success-conta
     border: 1px solid rgba(102, 126, 234, 0.5);
     border-radius: 6px;
     background: rgba(102, 126, 234, 0.2);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
     color: rgba(255, 255, 255, 0.85);
     font-size: 11px;
     cursor: pointer;
@@ -1052,12 +1135,8 @@ html[data-theme="dark"] :is(.login-container, .loading-container, .success-conta
  * ================================================ */
 
 /* --- Light: backgrounds --- */
-html[data-theme="light"] body {
-    background: linear-gradient(135deg, rgba(240, 244, 248, 0.5) 0%, rgba(221, 230, 240, 0.5) 100%);
-}
-
-html[data-theme="light"] .container::before {
-    background: rgba(220, 228, 240, 0.5);
+html[data-theme="light"] .container {
+    background: rgba(220, 228, 240, 0.8);
 }
 
 html[data-theme="light"] .login-box {
@@ -1164,19 +1243,10 @@ html[data-theme="light"] .copyright-text {
     color: var(--color-text-faint);
 }
 
-/* --- Valentine: mask overlay --- */
-html[data-theme="valentine"] .container::before {
+/* --- Valentine: background --- */
+html[data-theme="valentine"] .container {
+    --seasonal-color: #ffb6c1;
     background: rgba(255, 182, 193, 0.5);
-    -webkit-mask-image: linear-gradient(#000, #000), url('../../../../resources/valentine.png');
-    mask-image: linear-gradient(#000, #000), url('../../../../resources/valentine.png');
-    -webkit-mask-size: cover, contain;
-    mask-size: cover, contain;
-    -webkit-mask-repeat: no-repeat, no-repeat;
-    mask-repeat: no-repeat, no-repeat;
-    -webkit-mask-position: center, center;
-    mask-position: center, center;
-    -webkit-mask-composite: source-out;
-    mask-composite: exclude;
 }
 
 /* --- Valentine: all theme-aware text elements --- */
@@ -1234,7 +1304,7 @@ html[data-theme="valentine"] .btn-success span {
 }
 
 /* Settings Modal Styles */
-.settings-modal {
+.settings-modal:not([hidden]) {
     position: fixed;
     top: 0;
     left: 0;
@@ -1246,24 +1316,11 @@ html[data-theme="valentine"] .btn-success span {
     z-index: 20000;
 }
 
-.settings-modal-overlay {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.7);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    transition: opacity 0.3s ease;
-}
-
 .settings-modal-content {
     position: relative;
     width: 800px;
     height: 632px;
-    background: #1a1a1a;
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    padding: 1px;
     border-radius: 12px;
     box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
     z-index: 20001;

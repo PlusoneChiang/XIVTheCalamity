@@ -108,25 +108,19 @@ pub(crate) fn run() {
                     format!("xivtc://{LOCAL_UI_HOST}/login.html?platform={os}").parse()?,
                 )
             };
-            let builder = WebviewWindowBuilder::new(app, "main", page)
+            let window = WebviewWindowBuilder::new(app, "main", page)
                 .title("XIV The Calamity")
                 .inner_size(910., 682.)
                 .center()
                 .visible(false)
+                .transparent(true)
+                .shadow(false)
                 .resizable(false)
                 .maximizable(false)
-                .decorations(cfg!(target_os = "macos"))
+                .decorations(false)
                 .on_navigation(allowed_navigation)
-                .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
-            #[cfg(any(target_os = "windows", target_os = "linux"))]
-            let builder = builder.transparent(true);
-            #[cfg(target_os = "windows")]
-            let builder = builder.shadow(false);
-            #[cfg(target_os = "macos")]
-            let builder = builder
-                .title_bar_style(tauri::TitleBarStyle::Overlay)
-                .hidden_title(true);
-            let window = builder.build()?;
+                .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+                .build()?;
             #[cfg(target_os = "windows")]
             {
                 let assets = app.asset_resolver();
