@@ -777,7 +777,22 @@ mod tests {
             settings: read_graphics(&full),
             environment: run_environment(temp.path(), &json!({})),
         };
-        let saved = run.finish().unwrap();
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--list")
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        assert!(child.wait().unwrap().success());
+        let mut completed = BenchmarkRun {
+            child,
+            pending: Some(Box::new(run)),
+            result: None,
+        };
+        // The exit handler and the status poll may both observe the same exit.
+        assert_eq!(completed.exit_code().unwrap(), Some(0));
+        assert_eq!(completed.exit_code().unwrap(), Some(0));
+        let saved = completed.result.unwrap();
+        assert_eq!(saved.get("saveFailed"), None);
         assert_eq!(history::list(temp.path()).unwrap(), vec![saved]);
         assert!(temp.path().join("data/s20261214133932.dat").exists());
         assert!(new_score(&lines, previous).is_none());

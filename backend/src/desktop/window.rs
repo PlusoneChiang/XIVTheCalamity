@@ -91,8 +91,30 @@ pub(crate) fn run() {
         })
         .invoke_handler(tauri::generate_handler![ipc::dispatch])
         .on_window_event(|window, event| {
-            if window.label() == "main"
-                && let WindowEvent::Focused(focused) = event
+            if window.label() != "main" {
+                return;
+            }
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let app = window.app_handle().clone();
+                // Launch may need the UI thread while holding the games lock.
+                tauri::async_runtime::spawn_blocking(move || {
+                    let state = app.state::<Arc<Desktop>>();
+                    // Finish any score write, including exits since the last status poll.
+                    if let Ok(mut games) = state.games.lock() {
+                        for game in games.values_mut() {
+                            if let super::TrackedGame::Benchmark(run) = game
+                                && let Err(error) = run.exit_code()
+                            {
+                                eprintln!("無法取得 Benchmark 結束狀態：{error}");
+                            }
+                        }
+                    }
+                    app.exit(0);
+                });
+                return;
+            }
+            if let WindowEvent::Focused(focused) = event
                 && let Some(main) = window.get_webview_window("main")
             {
                 update_focus_style(&main, *focused);

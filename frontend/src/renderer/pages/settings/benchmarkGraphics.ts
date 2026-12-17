@@ -153,7 +153,9 @@ export function initBenchmarkGraphics(benchmarkPath: HTMLInputElement) {
     const size = settings.SCREENMODE_DX11 === 2
       ? (desktopSize ? `${desktopSize.width} × ${desktopSize.height}` : i18n.t(translationPrefix + 'desktop_resolution'))
       : `${settings.SCREENWIDTH_DX11} × ${settings.SCREENHEIGHT_DX11}`;
-    summary.textContent = `${modeName} · ${size}`;
+    const index = presetIndex(settings);
+    const quality = i18n.t(translationPrefix + (index < 0 ? 'custom' : `preset_${index}`));
+    summary.replaceChildren(`${modeName} · ${size}`, document.createElement('br'), quality);
   }
 
   function updateMode() {
@@ -169,11 +171,17 @@ export function initBenchmarkGraphics(benchmarkPath: HTMLInputElement) {
       : i18n.t(translationPrefix + 'desktop_resolution');
   }
 
+  function presetIndex(settings?: GraphicsSettings) {
+    return current?.presets.findIndex(candidate =>
+      qualityControls.every(({ field, control }) =>
+        settings ? settings[field.key] === candidate[field.key] : control.value === String(candidate[field.key])
+      )
+    ) ?? -1;
+  }
+
   function updatePreset() {
-    const index = current?.presets.findIndex(candidate =>
-      qualityControls.every(({ field, control }) => control.value === String(candidate[field.key]))
-    );
-    preset.value = index === undefined || index < 0 ? 'custom' : String(index);
+    const index = presetIndex();
+    preset.value = index < 0 ? 'custom' : String(index);
   }
 
   function fill(settings: GraphicsSettings) {

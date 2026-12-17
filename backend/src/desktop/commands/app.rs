@@ -16,7 +16,7 @@ use tauri::{
 use xivthecalamity::news;
 
 use super::{field, unsupported};
-use crate::desktop::window::LOCAL_UI_HOST;
+use crate::desktop::{ipc::results_url, window::LOCAL_UI_HOST};
 
 fn allowed_external(url: &reqwest::Url) -> bool {
     news::official_web(url)
@@ -259,6 +259,30 @@ pub(super) fn dispatch(
     let response = match (method, path) {
         ("GET", "/api/app/get-version") => {
             json!({"version":env!("CARGO_PKG_VERSION"),"appName":"XIVTheCalamity"})
+        }
+        ("POST", "/api/window/benchmark-results") => {
+            let script = format!(
+                "window.dispatchEvent(new CustomEvent('benchmark-open', {{detail:{body}}}))"
+            );
+            if let Some(results) = window.get_webview_window("benchmark-results") {
+                anyhow::ensure!(results_url(&results.url()?), "無效的結果頁來源");
+                results.eval(&script)?;
+                results.unminimize()?;
+                results.show()?;
+                results.set_focus()?;
+            } else {
+                WebviewWindowBuilder::new(window.app_handle(), "benchmark-results", WebviewUrl::App("benchmark.html".into()))
+                    .title("XIVTheCalamity · Benchmark")
+                    .inner_size(1000., 720.)
+                    .min_inner_size(720., 480.)
+                    .resizable(true)
+                    .center()
+                    .on_navigation(|url| results_url(url) || url.as_str() == "about:blank")
+                    .on_new_window(|_, _| NewWindowResponse::Deny)
+                    .initialization_script(format!("window.addEventListener('DOMContentLoaded', () => {{ {script} }}, {{once:true}})"))
+                    .build()?;
+            }
+            json!({"success":true})
         }
         ("POST", "/api/window/start-drag") => {
             window.start_dragging()?;

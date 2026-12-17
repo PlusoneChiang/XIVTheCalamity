@@ -11,7 +11,6 @@ import i18n from '../../i18n/index.ts';
 import { applyTheme } from '../../utils/theme.ts';
 import { getLastUsedAccount, deleteOTPSecret, getAccountsWithProfiles, bindProfile, unbindProfile } from '../../utils/credentialsStore.ts';
 import { getDalamudVersionDisplay } from './dalamudVersion.ts';
-import { initBenchmarkResults } from './benchmarkResults.ts';
 import { loadHistory, type BenchmarkResult } from './benchmarkTypes.ts';
 import { initBenchmarkGraphics } from './benchmarkGraphics.ts';
 
@@ -551,9 +550,16 @@ function initBenchmarkDialog() {
   const fields = requireElement<HTMLFieldSetElement>('#benchmarkForm fieldset');
   const benchmarkPath = requireElement<HTMLInputElement>('#benchmarkPath');
   const graphics = initBenchmarkGraphics(benchmarkPath);
-  const results = initBenchmarkResults();
+  async function showResults(result?: BenchmarkResult) {
+    await handleApiResponse(await window.xivtc.backend.call('/api/window/benchmark-results', {
+      method: 'POST',
+      body: { result, locale: i18n.getLocale(), theme: document.documentElement.dataset.theme },
+    }));
+  }
   const comparison = requireElement<HTMLSelectElement>('#benchmarkComparison');
-  requireElement('#benchmarkHistory').addEventListener('click', () => void results.showHistory());
+  requireElement('#benchmarkHistory').addEventListener('click', () => {
+    void showResults().catch(error => showAlert(String(error), { kind: 'error' }));
+  });
 
   async function refreshComparisons() {
     const selected = comparison.value;
@@ -715,7 +721,7 @@ function initBenchmarkDialog() {
       } else if (characterCreator) {
         await refreshOptions();
       } else if (benchmarkResult) {
-        await results.show(benchmarkResult);
+        await showResults(benchmarkResult);
       } else {
         void showAlert(i18n.t('settings.benchmark.result_unavailable'));
       }

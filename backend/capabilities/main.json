@@ -1,6 +1,6 @@
 {
   "identifier": "main",
-  "description": "本機登入視窗與同來源設定頁使用的桌面命令。",
-  "windows": ["main"],
+  "description": "本機登入視窗、同來源設定頁與 Benchmark 結果視窗使用的桌面命令。",
+  "windows": ["main", "benchmark-results"],
   "permissions": ["allow-dispatch"]
 }

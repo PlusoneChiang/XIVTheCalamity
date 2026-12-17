@@ -1,3 +1,4 @@
+import { ipcFetch } from '../../utils/ipc.ts';
 import i18n from '../../i18n/index.ts';
 import { handleApiResponse } from '../../utils/apiError.ts';
 import { showAlert } from '../../utils/notice.ts';
@@ -40,7 +41,7 @@ export function reportButton(result: BenchmarkResult) {
   save.addEventListener('click', async () => {
     save.disabled = true;
     try {
-      const response = await window.xivtc.backend.call('/api/app/benchmark-report/save', {
+      const response = await ipcFetch('/api/app/benchmark-report/save', {
         method: 'POST', body: { report: report(result) }
       });
       await handleApiResponse(response);

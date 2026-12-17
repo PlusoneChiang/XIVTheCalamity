@@ -41,6 +41,26 @@ impl Message {
     }
 }
 
+pub(super) fn results_url(url: &reqwest::Url) -> bool {
+    #[cfg(target_os = "windows")]
+    return url.as_str() == "http://tauri.localhost/benchmark.html";
+    #[cfg(not(target_os = "windows"))]
+    return url.as_str() == "tauri://localhost/benchmark.html";
+}
+
+fn results_message(message: &Message) -> bool {
+    match message.kind.as_str() {
+        "ready" | "ack" | "release" => true,
+        "request" => matches!(
+            (message.method.as_deref(), message.path.as_deref()),
+            (Some("GET"), Some("/api/game/benchmark/history"))
+                | (Some("POST"), Some("/api/app/benchmark-report/save"))
+                | (Some("POST"), Some("/api/window/close"))
+        ),
+        _ => false,
+    }
+}
+
 #[tauri::command]
 pub(super) async fn dispatch(
     window: WebviewWindow,
@@ -48,7 +68,11 @@ pub(super) async fn dispatch(
     message: Message,
     channel: Channel<Value>,
 ) -> Result<(), String> {
-    if window.label() != "main" || !window.url().is_ok_and(|url| trusted_url(&url)) {
+    if !window.url().is_ok_and(|url| match window.label() {
+        "main" => trusted_url(&url),
+        "benchmark-results" => results_url(&url) && results_message(&message),
+        _ => false,
+    }) {
         return Err("此頁面無法使用桌面 IPC".into());
     }
     let state = state.inner().clone();
@@ -109,4 +133,24 @@ pub(super) async fn dispatch(
         _ => return Err("未知的 IPC 訊息".into()),
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn results_window_rejects_external_pages_and_launcher_commands() {
+        assert!(!results_url(
+            &reqwest::Url::parse("https://example.org/benchmark.html").unwrap()
+        ));
+        let mut message: Message = serde_json::from_value(json!({
+            "type":"request", "clientId":"test", "id":"1", "method":"GET",
+            "path":"/api/game/benchmark/history"
+        }))
+        .unwrap();
+        assert!(results_message(&message));
+        message.path = Some("/api/config".into());
+        assert!(!results_message(&message));
+    }
 }

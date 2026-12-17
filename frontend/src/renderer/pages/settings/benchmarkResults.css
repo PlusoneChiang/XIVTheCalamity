@@ -1,74 +1,206 @@
 .notice-dialog.benchmark-results {
-  width: min(720px, calc(100vw - 32px));
-  max-height: calc(100vh - 32px);
-  overflow: auto;
-  box-sizing: border-box;
-}
-
-.benchmark-results h3 {
-  margin: 1em 0 .4em;
-}
-
-.benchmark-result-actions,
-.benchmark-result-selection,
-.benchmark-result-stats {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .6rem 1rem;
-}
-
-.benchmark-result-actions {
-  margin-top: 1rem;
-}
-
-.benchmark-result-actions > :last-child {
-  margin-inline-start: auto;
-}
-
-.benchmark-result-selection select {
-  flex: 1 1 15rem;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.benchmark-result-stats {
-  margin: .8rem 0;
-}
-
-.benchmark-result-stats dd {
-  margin: .25rem 0 0;
-  font-size: 1.2rem;
+  --line: var(--color-btn-secondary-border);
+  --current: #61d6ff;
+  --reference: #ffc475;
+  --positive: #66e1b7;
+  --negative: #ff9a9a;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
-.benchmark-result-curve {
-  display: block;
-  width: 100%;
-  color: inherit;
+html[data-theme="light"] .benchmark-results {
+  --current: #00669b;
+  --reference: #995000;
+  --positive: #00694d;
+  --negative: #ab2c38;
 }
 
-.benchmark-result-curve .grid {
-  stroke: currentColor;
-  opacity: .2;
+.notice-dialog.benchmark-results {
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
-.benchmark-result-curve text {
-  fill: currentColor;
+.benchmark-results header,
+.benchmark-result-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 22px;
+}
+
+.benchmark-results header {
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+.benchmark-results h2 {
+  margin: 0;
+  font-size: 17px;
+  user-select: none;
+}
+
+.benchmark-results .benchmark-result-selection:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  flex: 1;
+  gap: 5px 12px;
+  margin: 0 0 0 auto;
+  max-width: 680px;
+}
+
+.benchmark-result-selection label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  min-width: 0;
+  margin: 0;
+}
+
+.benchmark-results .benchmark-result-selection select {
+  min-width: 0;
+  text-overflow: ellipsis;
+  margin: 0;
+}
+
+.benchmark-result-scroll {
+  overflow: auto;
+  padding: 0 22px;
+}
+
+.benchmark-result-body:not(:empty) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.benchmark-result-stats {
+  display: grid;
+  grid-template-columns: 1.28fr repeat(3, 1fr);
+  margin: 18px 0;
+}
+
+.benchmark-result-stats > div + div {
+  border-left: 1px solid var(--line);
+  padding-left: clamp(12px, 2vw, 36px);
+}
+
+.benchmark-result-stats dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
   font-size: 12px;
 }
 
-.benchmark-result-curve .primary {
-  stroke: #238bcb;
+.benchmark-result-stats strong {
+  background: color-mix(in srgb, var(--current) 12%, transparent);
+  border-radius: 6px;
+  padding: 3px 7px;
+  font-size: 11px;
 }
 
-.benchmark-result-curve .comparison {
-  stroke: currentColor;
-  stroke-dasharray: 5 4;
+.benchmark-result-stats dd {
+  font-weight: 650;
+  font-size: clamp(28px, 3.8vw, 46px);
+  letter-spacing: -.035em;
+  margin: 3px 0;
 }
 
-.benchmark-result-curve polyline {
-  fill: none;
-  stroke-width: 2;
-  vector-effect: non-scaling-stroke;
+.benchmark-result-stats > :first-child dd,
+.benchmark-result-stats strong { color: var(--current); }
+
+.benchmark-result-stats small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 9px;
+  font-size: 12px;
+}
+
+.benchmark-results .gain { color: var(--positive); }
+.benchmark-results .loss { color: var(--negative); }
+
+.benchmark-result-legend,
+.benchmark-result-times {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+
+.benchmark-results h3 {
+  font-size: 14px;
+  margin-right: auto;
+}
+
+.benchmark-result-legend span::before {
+  content: '';
+  display: inline-block;
+  width: 22px;
+  border-top: 3px solid var(--current);
+  vertical-align: middle;
+  margin-right: 6px;
+}
+
+.benchmark-result-legend span + span::before {
+  border-top: 2px dashed var(--reference);
+}
+
+.benchmark-result-plot {
+  flex: 1 0 155px;
+  position: relative;
+  margin-bottom: 14px;
+}
+
+.benchmark-result-plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.benchmark-result-plot .grid { stroke: currentColor; opacity: .15; }
+.benchmark-result-plot text { fill: currentColor; opacity: .78; font-size: 11px; }
+.benchmark-result-plot polyline { fill: none; stroke-linejoin: round; }
+.benchmark-result-plot .primary { stroke: var(--current); stroke-width: 2; }
+.benchmark-result-plot .comparison { stroke: var(--reference); stroke-width: 1.8; stroke-dasharray: 5 4; }
+
+.benchmark-result-times > :is(span, strong) {
+  flex: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.benchmark-result-times strong { color: var(--current); }
+.benchmark-result-times b { display: block; font-size: 14px; margin-top: 3px; }
+.benchmark-results details { border-top: 1px solid var(--line); }
+.benchmark-results summary { cursor: pointer; padding: 10px 0; }
+.benchmark-results details p { padding-bottom: 10px; font-size: 12px; }
+.benchmark-results details strong { color: var(--current); }
+.benchmark-results details p + p strong { color: var(--reference); }
+.benchmark-results [role=status] { padding: 12px 0; }
+.benchmark-result-actions { border-top: 1px solid var(--line); }
+.benchmark-result-actions > :last-child { margin-left: auto; }
+
+@media (max-height: 560px) {
+  .benchmark-results header,
+  .benchmark-result-actions { padding-block: 7px; }
+  .benchmark-result-stats { margin: 9px 0; }
+  .benchmark-result-stats dd { font-size: 26px; }
+  .benchmark-result-times,
+  .benchmark-result-legend { padding-block: 7px; }
+  .benchmark-result-plot { flex-basis: 125px; margin-bottom: 6px; }
 }

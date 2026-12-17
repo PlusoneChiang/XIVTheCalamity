@@ -1,3 +1,4 @@
+import { ipcFetch } from '../../utils/ipc.ts';
 import { handleApiResponse } from '../../utils/apiError.ts';
 
 export interface BenchmarkResult {
@@ -18,5 +19,5 @@ export interface BenchmarkResult {
 }
 
 export async function loadHistory(): Promise<BenchmarkResult[]> {
-  return handleApiResponse<BenchmarkResult[]>(await window.xivtc.backend.call('/api/game/benchmark/history'));
+  return handleApiResponse<BenchmarkResult[]>(await ipcFetch('/api/game/benchmark/history'));
 }
