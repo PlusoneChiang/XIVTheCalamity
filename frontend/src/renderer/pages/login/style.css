@@ -843,7 +843,11 @@ html[data-theme="dark"] :is(.login-container, .loading-container, .success-conta
 
 /* Dark Mode (Default) */
 /* Modal Overlay */
-.modal-overlay {
+.modal-overlay[open] {
+    border: 0;
+    padding: 0;
+    max-width: none;
+    max-height: none;
     position: fixed;
     top: 0;
     left: 0;
@@ -868,7 +872,7 @@ html[data-theme="dark"] :is(.login-container, .loading-container, .success-conta
 }
 
 .modal-content {
-    background: rgba(30, 30, 30, 0.95);
+    background: var(--notice-bg);
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 12px;
     padding: 32px;
@@ -1086,12 +1090,18 @@ html[data-theme="dark"] :is(.login-container, .loading-container, .success-conta
     border-width: 2px;
 }
 
-/* Minimized update reminder button */
-.app-update-reminder {
+/* Login card reminders */
+.login-reminders {
     position: absolute;
     bottom: 10px;
-    left: 50%;
-    transform: translateX(-50%);
+    inset-inline: 10px;
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    z-index: 100;
+}
+
+.app-update-reminder {
     padding: 5px 14px;
     border: 1px solid rgba(102, 126, 234, 0.5);
     border-radius: 6px;
@@ -1101,8 +1111,11 @@ html[data-theme="dark"] :is(.login-container, .loading-container, .success-conta
     cursor: pointer;
     white-space: nowrap;
     animation: breathe 2.5s ease-in-out infinite;
-    z-index: 100;
     transition: all 0.2s ease;
+}
+
+.login-reminders:has(#appUpdateReminder):has(#gameSetupReminder:not([hidden])) button {
+    padding-inline: 9px;
 }
 
 .app-update-reminder:hover {
@@ -1129,8 +1142,8 @@ html[data-theme="dark"] :is(.login-container, .loading-container, .success-conta
 }
 
 @keyframes breathe {
-    0%, 100% { transform: translateX(-50%) scale(1); }
-    50% { transform: translateX(-50%) scale(1.06); }
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.06); }
 }
 
 /* ================================================

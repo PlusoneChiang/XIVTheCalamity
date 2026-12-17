@@ -12,7 +12,7 @@ import { showTitleBarProgress, hideTitleBarProgress } from './login.ts';
 import { handleApiResponse, getErrorMessage } from '../../utils/apiError.ts';
 
 let isUpdateChecking = false;
-let updateCheckCancelled = false;
+let updateGeneration = 0;
 let progressEventSource: ReturnType<typeof openEventStream> | null = null;
 let updateResolve: (() => void) | null = null;
 
@@ -33,24 +33,16 @@ function completeUpdate() {
  * 只有遊戲路徑變更時需要中斷並重新檢查更新
  */
 export async function handleConfigChanged(data: ConfigChanged) {
-  console.log('[UPDATE] Config changed:', data);
-  
-  // 只有遊戲路徑變更才需要重新檢查
-  if (data.gamePathChanged && data.newGamePath) {
-    console.log('[UPDATE] Game path changed, restarting update check');
-    await cancelUpdate();
-    
-    // 稍微延遲以確保設定已保存
-    setTimeout(() => {
-      startUpdate();
-    }, 500);
-  }
+  if (!data.gamePathChanged || data.newGamePath === undefined) return;
+  const restarting = isUpdateChecking;
+  if (restarting) cancelUpdate();
+  if (data.newGamePath) await startUpdate(restarting);
 }
 
 /**
  * 開始遊戲更新檢查與安裝
  */
-export async function startUpdate() {
+export async function startUpdate(restarting = false) {
   console.log('[UPDATE] ========== Starting game update check ==========');
   
   if (isUpdateChecking) {
@@ -59,23 +51,21 @@ export async function startUpdate() {
   }
   
   isUpdateChecking = true;
-  updateCheckCancelled = false;
+  const generation = ++updateGeneration;
   
   try {
+    if (restarting) {
+      // Let the previous installer release its lock before starting a new one.
+      await new Promise(resolve => setTimeout(resolve, 500));
+      if (generation !== updateGeneration) return;
+    }
     // Get game path from config
     const configResponse = await window.xivtc.backend.call('/api/config', {
       method: 'GET'
     });
     
-    let configData;
-    try {
-      configData = await handleApiResponse<AppConfig>(configResponse);
-    } catch (error) {
-      console.error('[UPDATE] Failed to load config:', getErrorMessage(error, i18n));
-      isUpdateChecking = false;
-      return;
-    }
-    
+    const configData = await handleApiResponse<AppConfig>(configResponse);
+    if (generation !== updateGeneration) return;
     const gamePath = configData.game?.gamePath;
     if (!gamePath) {
       console.log('[UPDATE] No game path configured, skipping update check');
@@ -84,20 +74,14 @@ export async function startUpdate() {
     }
     
     // 驗證遊戲路徑是否有效（需包含 boot 和 game 子目錄）
-    try {
-      const validation = await window.xivtc.validateGameDirectory(gamePath);
-      console.log('[UPDATE] Game directory validation:', validation);
-      
-      if (!validation.valid) {
-        console.log('[UPDATE] Game path invalid:', gamePath, 'Reason:', validation.reason);
-        hideTitleBarProgress();
-        isUpdateChecking = false;
-        return;
-      }
-    } catch (pathError) {
-      console.warn('[UPDATE] Failed to verify game path, continuing anyway:', pathError);
+    const validation = await window.xivtc.validateGameDirectory(gamePath);
+    if (generation !== updateGeneration) return;
+    if (!validation.valid) {
+      console.log('[UPDATE] Game path invalid:', gamePath, 'Reason:', validation.reason);
+      isUpdateChecking = false;
+      return;
     }
-    
+
     console.log('[UPDATE] Game path:', gamePath);
     
     // Show update progress in title bar
@@ -111,7 +95,8 @@ export async function startUpdate() {
     });
     
   } catch (error) {
-    console.error('[UPDATE] Update check error:', error);
+    if (generation !== updateGeneration) return;
+    console.error('[UPDATE] Update check error:', getErrorMessage(error, i18n));
     hideTitleBarProgress();
     isUpdateChecking = false;
   }
@@ -155,7 +140,9 @@ function startUpdateWithIPC(gamePath: string) {
       console.log('[UPDATE] Update complete:', data);
       
       showTitleBarProgress(100, 'login.update_complete');
+      const finished = progressEventSource;
       setTimeout(() => {
+        if (finished !== progressEventSource) return;
         stopProgressMonitoring();
         hideTitleBarProgress();
         isUpdateChecking = false;
@@ -320,17 +307,17 @@ function handleProgressEvent(progress: PatchProgress) {
 /**
  * 取消更新（遊戲路徑變更時使用）
  */
-export async function cancelUpdate() {
+function cancelUpdate() {
   if (!isUpdateChecking) {
     return;
   }
   
   console.log('[UPDATE] Cancelling update...');
-  updateCheckCancelled = true;
+  ++updateGeneration;
   
   stopProgressMonitoring();
   
-  isUpdateChecking = false;
+  completeUpdate();
   hideTitleBarProgress();
 }
 

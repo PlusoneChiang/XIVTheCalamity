@@ -16,7 +16,9 @@ pub fn validate_global_update(body: &Value) -> Result<()> {
     for (field, value) in fields {
         let valid = match field.as_str() {
             "gamePath" => true,
-            "developmentMode" | "enablePreRelease" | "showDalamudTab" => value.is_boolean(),
+            "developmentMode" | "enablePreRelease" | "showDalamudTab" | "gameSetupDeferred" => {
+                value.is_boolean()
+            }
             "wine" | "protonGe" => {
                 if !value.is_null() {
                     validate_fields(field, value, false)?;
@@ -41,6 +43,7 @@ pub fn validate_profile_update(body: &Value, patch: bool) -> Result<Value> {
         match section.as_str() {
             "game" => {
                 fields.remove("gamePath");
+                fields.remove("gameSetupDeferred");
             }
             "launcher" => {
                 for field in ["developmentMode", "enablePreRelease", "showDalamudTab"] {
@@ -61,6 +64,7 @@ fn validate_fields(section: &str, value: &Value, patch: bool) -> Result<()> {
     for (field, value) in fields {
         let valid = match (section, field.as_str()) {
             ("game", "gamePath") => !patch && value.is_string(),
+            ("game", "gameSetupDeferred") => !patch && value.is_boolean(),
             ("launcher", "developmentMode" | "enablePreRelease" | "showDalamudTab") => {
                 !patch && value.is_boolean()
             }

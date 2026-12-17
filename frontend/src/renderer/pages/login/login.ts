@@ -5,6 +5,7 @@ import { showAlert } from '../../utils/notice.ts';
  */
 
 // Import utilities
+import { chooseGameDirectory } from '../../utils/gameDirectory.ts';
 import { requireElement } from '../../utils/dom.ts';
 import type { AppConfig, ConfigChanged, GameLaunchResult, GlobalConfig, LoginData } from '../../utils/contracts.ts';
 import '../../utils/polyfill.ts';
@@ -25,6 +26,7 @@ const SITE_KEY = "6Ld6VmorAAAAANQdQeqkaOeScR42qHC7Hyalq00r";
 
 // State
 let currentState = 'idle';
+let gameConfigured = false;
 let currentLaunch: symbol | undefined;
 let appVersionText = 'XIV The Calamity';  // Will be updated by loadVersion()
 
@@ -134,7 +136,12 @@ async function init() {
         wineRuntimePending = true;
         if (environmentStartupReached) void prepareSelectedEnvironment();
       }
-      handleConfigChanged(data);
+      if (data.gamePathChanged && data.newGamePath !== undefined) {
+        gameConfigured = !!data.newGamePath;
+        requireElement('#gameSetupReminder').hidden = gameConfigured;
+        if (startupUpdateChecksStarted) void updateGame(data);
+        else updateLaunchButton();
+      }
       // 處理 Dalamud 設定變更
       if (data.dalamudEnabledChanged !== undefined) {
         handleDalamudConfigChanged(data);
@@ -187,6 +194,14 @@ async function init() {
   
   // Step 2: Check game directory setup (blocking - waits for dialog if needed)
   await checkGameDirectorySetup();
+  const reminder = requireElement('#gameSetupReminder');
+  reminder.hidden = gameConfigured;
+  reminder.addEventListener('click', async () => {
+    reminder.hidden = true;
+    await showGameSetupDialog(false, true);
+    reminder.hidden = gameConfigured;
+    if (gameConfigured && startupUpdateChecksStarted) await updateGame();
+  });
   
   environmentStartupReached = true;
   await prepareSelectedEnvironment();
@@ -253,10 +268,8 @@ function bindKeyboardNavigation() {
  * Handle login button click
  */
 async function handleLogin(event?: Event) {
-  console.log('[Login] Login button clicked');
-  
-  // Note: 登入不再中斷更新，更新會在背景持續進行
-  
+  const button = requireElement<HTMLButtonElement>('#loginButton');
+  if (button.disabled) return;
   // Validate form
   if (!validateLoginForm()) {
     return;
@@ -531,9 +544,27 @@ async function handleLaunchGame() {
     return;
   }
   
-  console.log('[Login] Launching game');
-  
   const launchButton = requireElement<HTMLButtonElement>('#launchButton');
+  if (launchButton.disabled || isUpdating() || isDalamudUpdating()) {
+    updateLaunchButton();
+    return;
+  }
+  if (!gameConfigured) {
+    launchButton.disabled = true;
+    try {
+      const path = await chooseGameDirectory();
+      if (path) {
+        await saveGamePath(path);
+        await updateGame();
+      }
+    } catch (error) {
+      await showAlert(getApiErrorMessage(error, i18n), { kind: 'error' });
+    } finally {
+      updateLaunchButton();
+    }
+    return;
+  }
+
   const attempt = Symbol();
   currentLaunch = attempt;
   launchButton.disabled = true;
@@ -580,8 +611,7 @@ async function handleLaunchGame() {
       if (wineRuntimePending) {
         void prepareSelectedEnvironment();
       } else {
-        launchButton.disabled = false;
-        setButtonI18n(launchButton, 'button.launch');
+        updateLaunchButton();
       }
     }
   }
@@ -662,46 +692,13 @@ function setLoginState(state: 'idle' | 'loading' | 'success', sessionId: string 
       loadingView.style.display = 'none';
       successView.style.display = 'block';
       
-      // Handle launch button state
-      const launchButton = document.querySelector<HTMLButtonElement>('#launchButton');
-      if (launchButton) {
-        // 初始禁用，等待方案B更新檢查完成
-        launchButton.disabled = true;
-        setButtonI18n(launchButton, 'login.checking_updates');
-      }
-      
+      updateLaunchButton();
+
       // Update subscription info
       if (subscriptionType !== null && remain !== null) {
         updateSubscriptionInfo(subscriptionType, remain);
       }
       
-      // 登入成功後，檢查更新是否仍在進行
-      // 更新會在背景持續進行，不需要重新啟動
-      const gameUpdateInProgress = isUpdating();
-      const dalamudUpdateInProgress = isDalamudUpdating();
-      const envReady = isEnvironmentInitialized;
-      
-      if (!envReady || gameUpdateInProgress || dalamudUpdateInProgress) {
-        console.log('[Login] Not ready (env:', envReady, ', gameUpdate:', gameUpdateInProgress, ', dalamudUpdate:', dalamudUpdateInProgress, ')');
-        // 設置安全計時器：定期檢查所有狀態，避免 callback 遺漏導致按鈕永遠卡住
-        const safetyCheckInterval = setInterval(() => {
-          if (isEnvironmentInitialized && !isUpdating() && !isDalamudUpdating()) {
-            clearInterval(safetyCheckInterval);
-            const btn = document.querySelector<HTMLButtonElement>('#launchButton');
-            if (btn && btn.disabled) {
-              console.log('[Login] Safety check: all ready, enabling launch button');
-              btn.disabled = false;
-              setButtonI18n(btn, 'button.launch');
-            }
-          }
-        }, 1000);
-      } else {
-        console.log('[Login] All ready, enabling launch button');
-        if (launchButton) {
-          launchButton.disabled = false;
-          setButtonI18n(launchButton, 'button.launch');
-        }
-      }
       break;
   }
 }
@@ -902,7 +899,7 @@ async function prepareSelectedEnvironment() {
   if (!startupUpdateChecksStarted) {
     startupUpdateChecksStarted = true;
     try {
-      await startBackgroundUpdate();
+      if (gameConfigured) await startBackgroundUpdate();
     } catch (err) {
       console.error('[Login] Game update check failed:', err);
     }
@@ -912,9 +909,7 @@ async function prepareSelectedEnvironment() {
       console.error('[Login] Dalamud update check failed:', err);
     }
   }
-  if (currentState === 'success' && !currentLaunch && isEnvironmentInitialized) {
-    setLoginState('success');
-  }
+  updateLaunchButton();
 }
 
 function startEnvironmentInitialization() {
@@ -1217,189 +1212,88 @@ function updateTitleBarDevMode() {
   setAppVersionText(appVersionText);
 }
 
-/**
- * Check game directory setup on startup
- */
-async function checkGameDirectorySetup() {
+let launchCheckTimer: number | undefined;
+
+function updateLaunchButton() {
+  clearTimeout(launchCheckTimer);
+  if (currentState !== 'success' || currentLaunch) return;
+  const button = requireElement<HTMLButtonElement>('#launchButton');
+  const preparing = !isEnvironmentInitialized || isInitializing || wineRuntimePending;
+  button.disabled = preparing || isUpdating() || isDalamudUpdating();
+  setButtonI18n(button, preparing ? 'login.preparing'
+    : isUpdating() ? 'login.game_updating'
+    : isDalamudUpdating() ? 'login.checking_updates'
+    : gameConfigured ? 'button.launch' : 'login.game_setup.install');
+  if (isDalamudUpdating()) launchCheckTimer = window.setTimeout(updateLaunchButton, 1000);
+}
+
+async function updateGame(change?: ConfigChanged) {
+  const pending = change ? handleConfigChanged(change) : startBackgroundUpdate();
+  updateLaunchButton();
   try {
-    console.log('[GameSetup] Checking game directory configuration...');
-    
-    // Get current config
-    const response = await window.xivtc.backend.call('/api/config');
-    console.log('[GameSetup] API response:', JSON.stringify(response, null, 2));
-    
-    let config;
-    try {
-      config = await handleApiResponse<AppConfig>(response);
-    } catch (error) {
-      console.error('[GameSetup] Failed to load config:', getApiErrorMessage(error, i18n));
-      await showGameSetupDialog();
-      return;
-    }
-    
-    console.log('[GameSetup] Config data:', JSON.stringify(config, null, 2));
-    
-    if (!config || !config.game || !config.game.gamePath) {
-      console.log('[GameSetup] Game path is empty, showing setup dialog');
-      await showGameSetupDialog();
-      return;
-    }
-    
-    console.log('[GameSetup] Game path found:', config.game.gamePath);
-    
-    // Validate game directory
-    const validation = await window.xivtc.validateGameDirectory(config.game.gamePath);
-    console.log('[GameSetup] Validation result:', JSON.stringify(validation, null, 2));
-    
-    if (!validation.valid) {
-      console.warn('[GameSetup] Game directory is invalid:', validation.reason);
-      await showGameSetupDialog();
-      return;
-    }
-    
-    console.log('[GameSetup] Game directory is valid');
-  } catch (error) {
-    console.error('[GameSetup] Failed to check game directory:', error);
-    await showGameSetupDialog();
+    await pending;
+  } finally {
+    updateLaunchButton();
   }
 }
 
-/**
- * Show game setup dialog
- * Returns a Promise that resolves when the user completes setup
- */
-function showGameSetupDialog() {
-  return new Promise<void>((resolve) => {
-    const dialog = requireElement('#gameSetupDialog');
-    const existingBtn = requireElement('#existingGameButton');
-    const installBtn = requireElement('#installGameButton');
-    
-    dialog.style.display = 'flex';
-    
-    // Existing game - select directory
-    existingBtn.onclick = async () => {
-      try {
-        const result = await window.xivtc.selectDirectory({
-          title: i18n.t('login.game_setup.select_existing'),
-          buttonLabel: i18n.t('button.select')
-        });
-        
-        if (result.canceled) {
-          return;
-        }
-        
-        if (!result.success) {
-          void showAlert(i18n.t('login.game_setup.error_select'), { kind: 'error' });
-          return;
-        }
-        
-        // Validate selected directory
-        const validation = await window.xivtc.validateGameDirectory(result.path);
-        console.log('[GameSetup] Validation result:', validation);
-        
-        if (!validation.valid) {
-          // Translate the validation reason
-          let translatedReason = validation.reason;
-          if (validation.reason === 'Directory does not exist') {
-            translatedReason = i18n.t('login.game_setup.validation.not_exist');
-          } else if (validation.reason === 'Missing required subdirectories (game, boot)') {
-            translatedReason = i18n.t('login.game_setup.validation.missing_subdirs');
-          }
-          
-          void showAlert(i18n.t('login.game_setup.error_invalid', { reason: translatedReason }), { kind: 'warning' });
-          return;
-        }
-        
-        // Save to config
-        await saveGamePath(result.path);
-        dialog.style.display = 'none';
-        console.log('[GameSetup] Path saved, continuing pipeline');
-        resolve();
-        
-      } catch (error) {
-        console.error('[GameSetup] Failed to select existing game:', error);
-        void showAlert(i18n.t('login.game_setup.error_general'), { kind: 'error' });
+async function checkGameDirectorySetup() {
+  let unavailable = false;
+  try {
+    const config = await handleApiResponse<AppConfig>(await window.xivtc.backend.call('/api/config'));
+    const path = config.game?.gamePath;
+    if (path) {
+      if ((await window.xivtc.validateGameDirectory(path)).valid) {
+        gameConfigured = true;
+        return;
       }
-    };
-    
-    // Install new game - create directory
-    installBtn.onclick = async () => {
-      try {
-        const result = await window.xivtc.selectDirectory({
-          title: i18n.t('login.game_setup.select_install'),
-          buttonLabel: i18n.t('button.create')
-        });
-        
-        if (result.canceled) {
-          return;
-        }
-        
-        if (!result.success) {
-          void showAlert(i18n.t('login.game_setup.error_select'), { kind: 'error' });
-          return;
-        }
-        
-        // Create game directory structure
-        const createResult = await window.xivtc.createDirectory(result.path);
-        
-        if (!createResult.success) {
-          void showAlert(i18n.t('login.game_setup.error_create'), { kind: 'error' });
-          return;
-        }
-        
-        // Save to config
-        await saveGamePath(createResult.path);
-        dialog.style.display = 'none';
-        console.log('[GameSetup] Path saved, continuing pipeline');
-        resolve();
-      
-    } catch (error) {
-      console.error('[GameSetup] Failed to create game directory:', error);
-      void showAlert(i18n.t('login.game_setup.error_general'), { kind: 'error' });
+      unavailable = true;
+    } else if (config.game?.gameSetupDeferred) {
+      return;
     }
-  };
+  } catch (error) {
+    await showAlert(getApiErrorMessage(error, i18n), { kind: 'error' });
+  }
+
+  await showGameSetupDialog(unavailable);
+}
+
+async function showGameSetupDialog(unavailable: boolean, fromReminder = false) {
+  const dialog = requireElement<HTMLDialogElement>('#gameSetupDialog');
+  const choose = requireElement<HTMLButtonElement>('#chooseGameButton');
+  const later = requireElement<HTMLButtonElement>('#deferGameButton');
+  const description = requireElement('#gameSetupDescription');
+  description.dataset.i18n = unavailable ? 'login.game_setup.unavailable' : 'login.game_setup.description';
+  description.textContent = i18n.t(description.dataset.i18n);
+  dialog.oncancel = event => event.preventDefault();
+  dialog.showModal();
+  await new Promise<void>(resolve => {
+    async function setup(defer: boolean) {
+      choose.disabled = later.disabled = true;
+      try {
+        const path = defer ? '' : await chooseGameDirectory();
+        if (path === null) return;
+        if (!defer || !fromReminder) await saveGamePath(path);
+        dialog.close();
+        resolve();
+      } catch (error) {
+        await showAlert(getApiErrorMessage(error, i18n), { kind: 'error' });
+      } finally {
+        choose.disabled = later.disabled = false;
+      }
+    }
+    choose.onclick = () => setup(false);
+    later.onclick = () => setup(true);
   });
 }
 
-/**
- * Save game path to config
- */
 async function saveGamePath(gamePath: string) {
-  try {
-    console.log('[GameSetup] Saving game path:', gamePath);
-    
-    // Get current config
-    const response = await window.xivtc.backend.call('/api/config/global');
-    
-    let config;
-    try {
-      config = await handleApiResponse<GlobalConfig>(response);
-    } catch (error) {
-      console.error('[GameSetup] Failed to load config:', getApiErrorMessage(error, i18n));
-      throw new Error(`Failed to load config: ${getApiErrorMessage(error, i18n)}`);
-    }
-    
-    // 遊戲路徑由所有設定檔共用。
-    config.gamePath = gamePath;
-    
-    // Save config
-    const saveResponse = await window.xivtc.backend.call('/api/config/global', {
-      method: 'PUT',
-      body: JSON.stringify(config)
-    });
-    
-    try {
-      await handleApiResponse(saveResponse);
-    } catch (error) {
-      console.error('[GameSetup] Failed to save config:', getApiErrorMessage(error, i18n));
-      throw new Error(`Failed to save config: ${getApiErrorMessage(error, i18n)}`);
-    }
-    
-    console.log('[GameSetup] Game path saved successfully');
-  } catch (error) {
-    console.error('[GameSetup] Failed to save game path:', error);
-    throw error;
-  }
+  const config = await handleApiResponse<GlobalConfig>(await window.xivtc.backend.call('/api/config/global'));
+  await handleApiResponse(await window.xivtc.backend.call('/api/config/global', {
+    method: 'PUT',
+    body: { ...config, gamePath, gameSetupDeferred: !gamePath },
+  }));
+  gameConfigured = !!gamePath;
 }
 
 // Initialize when DOM is ready

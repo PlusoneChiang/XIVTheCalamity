@@ -4,11 +4,19 @@ let pending = Promise.resolve();
 
 type NoticeKind = 'notice' | 'warning' | 'error';
 
-export function showAlert(
+export async function showAlert(message: string, options: { kind?: NoticeKind; title?: string } = {}): Promise<void> {
+  await showNotice(message, options);
+}
+
+export function showConfirmation(message: string, title: string, confirm: string, cancel: string): Promise<boolean | null> {
+  return showNotice(message, { title, confirm, cancel });
+}
+
+function showNotice(
   message: string,
-  { kind = 'notice', title }: { kind?: NoticeKind; title?: string } = {}
-): Promise<void> {
-  const closed = pending.then(() => new Promise<void>((resolve) => {
+  { kind = 'notice', title, confirm, cancel }: { kind?: NoticeKind; title?: string; confirm?: string; cancel?: string }
+): Promise<boolean | null> {
+  const closed = pending.then(() => new Promise<boolean | null>((resolve) => {
     const dialog = document.createElement('dialog');
     dialog.className = 'notice-dialog';
     dialog.dataset.kind = kind;
@@ -32,18 +40,27 @@ export function showAlert(
     actions.method = 'dialog';
     const acknowledge = document.createElement('button');
     acknowledge.type = 'submit';
-    acknowledge.autofocus = true;
-    acknowledge.textContent = i18n.t('button.ok');
+    acknowledge.value = 'confirm';
+    acknowledge.autofocus = !cancel;
+    acknowledge.textContent = confirm ?? i18n.t('button.ok');
+    if (cancel) {
+      const back = document.createElement('button');
+      back.type = 'submit';
+      back.value = 'cancel';
+      back.autofocus = true;
+      back.textContent = cancel;
+      actions.append(back);
+    }
     actions.append(acknowledge);
 
     dialog.append(heading, content, actions);
     dialog.addEventListener('close', () => {
       dialog.remove();
-      resolve();
+      resolve(dialog.returnValue ? dialog.returnValue === 'confirm' : null);
     }, { once: true });
     document.body.append(dialog);
     dialog.showModal();
   }));
-  pending = closed.catch(() => {});
+  pending = closed.then(() => {}, () => {});
   return closed;
 }

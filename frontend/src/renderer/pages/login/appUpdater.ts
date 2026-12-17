@@ -236,9 +236,7 @@ function showReminder(type: 'available' | 'downloaded') {
   span.textContent = i18n.t(i18nKey);
   btn.appendChild(span);
 
-  // Place inside login-container so it's positioned relative to the login card
-  const loginContainer = document.querySelector('.login-container') || document.querySelector('.login-section') || document.body;
-  loginContainer.appendChild(btn);
+  requireElement('#loginReminders').prepend(btn);
 
   btn.addEventListener('click', () => {
     removeReminder();

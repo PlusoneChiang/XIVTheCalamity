@@ -18,6 +18,32 @@ use xivthecalamity::news;
 use super::{field, unsupported};
 use crate::desktop::{ipc::results_url, window::LOCAL_UI_HOST};
 
+fn validate_game_directory(path: &Path) -> Result<(), &'static str> {
+    fn directory(path: &Path) -> Result<bool, &'static str> {
+        match fs::metadata(path) {
+            Ok(metadata) if metadata.is_dir() => Ok(true),
+            Ok(_) => Err("invalid"),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(_) => Err("inaccessible"),
+        }
+    }
+
+    if !path.is_absolute() {
+        return Err("invalid");
+    }
+    if !directory(path)? {
+        return Err("not_found");
+    }
+    match (
+        directory(&path.join("boot"))?,
+        directory(&path.join("game"))?,
+    ) {
+        (true, true) => Ok(()),
+        (false, false) => Err("missing_subdirs"),
+        _ => Err("partial"),
+    }
+}
+
 fn allowed_external(url: &reqwest::Url) -> bool {
     news::official_web(url)
         || matches!(
@@ -367,10 +393,9 @@ pub(super) fn dispatch(
         }
         ("POST", "/api/app/validate-game-directory") => {
             let path = Path::new(field(body, "url")?);
-            if path.join("game").is_dir() && path.join("boot").is_dir() && path.is_absolute() {
-                json!({"valid":true})
-            } else {
-                json!({"valid":false,"reason":"遊戲目錄缺少 game 或 boot"})
+            match validate_game_directory(path) {
+                Ok(()) => json!({"valid":true}),
+                Err(reason) => json!({"valid":false,"reason":reason}),
             }
         }
         _ => return Ok(unsupported(method, path)),
@@ -381,6 +406,28 @@ pub(super) fn dispatch(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn game_directory_distinguishes_incomplete_and_invalid_installations() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        assert_eq!(
+            validate_game_directory(Path::new("relative")),
+            Err("invalid")
+        );
+        assert_eq!(
+            validate_game_directory(&root.join("absent")),
+            Err("not_found")
+        );
+        assert_eq!(validate_game_directory(root), Err("missing_subdirs"));
+        fs::create_dir(root.join("boot")).unwrap();
+        assert_eq!(validate_game_directory(root), Err("partial"));
+        fs::write(root.join("game"), "").unwrap();
+        assert_eq!(validate_game_directory(root), Err("invalid"));
+        fs::remove_file(root.join("game")).unwrap();
+        fs::create_dir(root.join("game")).unwrap();
+        assert_eq!(validate_game_directory(root), Ok(()));
+    }
 
     #[test]
     fn identifies_explicit_redirect_routes_and_destination_parameters() {

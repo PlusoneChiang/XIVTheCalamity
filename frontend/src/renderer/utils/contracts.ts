@@ -1,5 +1,6 @@
 export type GameConfig = {
   gamePath?: string;
+  gameSetupDeferred?: boolean;
   region?: string;
 };
 
@@ -65,6 +66,7 @@ export type DalamudConfig = {
 
 export type GlobalConfig = {
   gamePath?: string;
+  gameSetupDeferred?: boolean;
   developmentMode?: boolean;
   enablePreRelease?: boolean;
   showDalamudTab?: boolean;

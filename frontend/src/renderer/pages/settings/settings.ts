@@ -1,3 +1,4 @@
+import { chooseGameDirectory } from '../../utils/gameDirectory.ts';
 import { showAlert } from '../../utils/notice.ts';
 /**
  * Settings Page Logic
@@ -431,6 +432,15 @@ async function persistConfig(closeWindow: boolean) {
     const globalData = collectGlobalConfig();
     
     const oldGamePath = currentGlobalConfig?.gamePath || '';
+    if (globalData.gamePath && globalData.gamePath !== oldGamePath) {
+      const path = await chooseGameDirectory(globalData.gamePath);
+      if (!path) {
+        hideLoadingOverlay();
+        return;
+      }
+      globalData.gamePath = path;
+      requireElement<HTMLInputElement>('#gamePath').value = path;
+    }
     const newGamePath = globalData.gamePath || '';
     const oldLocale = currentConfig?.launcher?.language || 'zh-TW';
     const newLocale = formData.launcher.language;
@@ -440,7 +450,7 @@ async function persistConfig(closeWindow: boolean) {
     
     applyTheme(formData.launcher.theme || 'dark');
     
-    const gamePathChanged = !!(oldGamePath && newGamePath && oldGamePath !== newGamePath);
+    const gamePathChanged = oldGamePath !== newGamePath;
     const oldDalamudEnabled = currentConfig?.dalamud?.enabled || false;
     const oldUseLatestPreRelease = currentConfig?.dalamud?.useLatestPreRelease || false;
     const newDalamudEnabled = formData.dalamud?.enabled || false;
@@ -514,31 +524,14 @@ function initGlobalTab() {
   requireElement('#testLaunchButton').addEventListener('click', handleTestLaunch);
   initBenchmarkDialog();
 
-  requireElement('#browseGamePathButton').addEventListener('click', async () => {
+  const browse = requireElement<HTMLButtonElement>('#browseGamePathButton');
+  browse.addEventListener('click', async () => {
+    browse.disabled = true;
     try {
-      const result = await window.xivtc.selectDirectory();
-      if (result && result.success && result.path) {
-        // 驗證遊戲目錄是否有效（需包含 boot 和 game 子目錄）
-        const validation = await window.xivtc.validateGameDirectory(result.path);
-        console.log('[Settings] Game directory validation:', validation);
-        
-        if (!validation.valid) {
-          // 翻譯驗證原因
-          let translatedReason = validation.reason;
-          if (validation.reason === 'Directory does not exist') {
-            translatedReason = i18n.t('login.game_setup.validation.not_exist');
-          } else if (validation.reason === 'Missing required subdirectories (game, boot)') {
-            translatedReason = i18n.t('login.game_setup.validation.missing_subdirs');
-          }
-          
-          void showAlert(i18n.t('login.game_setup.error_invalid', { reason: translatedReason }), { kind: 'warning' });
-          return;
-        }
-        
-        requireElement<HTMLInputElement>('#gamePath').value = result.path;
-      }
-    } catch (error) {
-      console.error('[Settings] Failed to browse game path:', error);
+      const path = await chooseGameDirectory();
+      if (path) requireElement<HTMLInputElement>('#gamePath').value = path;
+    } finally {
+      browse.disabled = false;
     }
   });
 }
@@ -1075,6 +1068,10 @@ function initDalamudTab() {
  * Handle test launch button click
  */
 async function handleTestLaunch() {
+  if (!currentGlobalConfig?.gamePath) {
+    await showAlert(i18n.t('login.game_setup.path_unset'), { kind: 'warning' });
+    return;
+  }
   const button = requireElement<HTMLButtonElement>('#testLaunchButton');
   const originalText = button.textContent;
   const overlay = requireElement('#gameRunningOverlay');

@@ -213,6 +213,7 @@ html[data-theme="light"] .notice-dialog[data-kind="error"] { --notice-accent: #a
 .notice-dialog form {
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
   margin-top: 20px;
 }
 

@@ -36,7 +36,7 @@ pub(super) const MANAGED_PLUGIN_REPO_URL: &str = concat!(
 
 pub fn defaults() -> Value {
     json!({
-        "game": {"gamePath":"", "region":"TraditionalChinese"},
+        "game": {"gamePath":"", "gameSetupDeferred":false, "region":"TraditionalChinese"},
         "launcher":{"language":"zh-TW","theme":"dark","encryptedArguments":true,"nonZeroExitError":true,"exitWithGame":true,"description":""},
         "wine": if cfg!(target_os = "macos") { json!({"runtime":WINE_X86_64,"metalFxSpatialFactor":2.0,"hudScale":1.0,"maxFramerate":60,"msync":true,"gameModeLoaderEnabled":true}) } else { Value::Null },
         "protonGe": if cfg!(target_os = "linux") { json!({"esyncEnabled":true,"fsyncEnabled":true,"launchOptions":"%command%"}) } else { Value::Null },
@@ -45,13 +45,17 @@ pub fn defaults() -> Value {
 }
 
 pub fn global(root: &Path) -> Result<Value> {
-    if let Some(value) = read(&root.join("global.json"))? {
+    if let Some(mut value) = read(&root.join("global.json"))? {
         anyhow::ensure!(value.is_object(), "全域設定格式無效");
+        if value.get("gameSetupDeferred").is_none() {
+            value["gameSetupDeferred"] = json!(false);
+        }
         return Ok(value);
     }
     let legacy = read(&profile_dir(root, &active(root)?)?.join("config.json"))?.unwrap_or_default();
     Ok(json!({
         "gamePath":legacy["game"]["gamePath"].as_str().unwrap_or(""),
+        "gameSetupDeferred":false,
         "developmentMode":legacy["launcher"]["developmentMode"].as_bool().unwrap_or(false),
         "enablePreRelease":legacy["launcher"]["enablePreRelease"].as_bool().unwrap_or(false),
         "showDalamudTab":legacy["launcher"]["showDalamudTab"].as_bool().unwrap_or(false)
@@ -60,6 +64,14 @@ pub fn global(root: &Path) -> Result<Value> {
 
 pub fn save_global_update(root: &Path, mut update: Value) -> Result<Value> {
     let previous = global(root)?;
+    if update["gamePath"]
+        .as_str()
+        .is_some_and(|path| !path.is_empty())
+    {
+        update["gameSetupDeferred"] = json!(false);
+    } else if update.get("gameSetupDeferred").is_none() {
+        update["gameSetupDeferred"] = previous["gameSetupDeferred"].clone();
+    }
     for section in COMPATIBILITY_SECTIONS {
         if update.get(section).is_none()
             && let Some(value) = previous.get(section)
@@ -124,6 +136,7 @@ fn effective_config(root: &Path, mut stored: Value) -> Result<Value> {
         anyhow::ensure!(config[section].is_object(), "設定檔欄位格式無效");
     }
     config["game"]["gamePath"] = global["gamePath"].clone();
+    config["game"]["gameSetupDeferred"] = global["gameSetupDeferred"].clone();
     for key in ["developmentMode", "enablePreRelease", "showDalamudTab"] {
         config["launcher"][key] = global[key].clone();
     }

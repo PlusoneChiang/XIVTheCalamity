@@ -250,7 +250,9 @@ fn compatibility_settings_fall_back_to_legacy_profiles_until_saved_globally() {
     )
     .unwrap();
     assert_eq!(saved["wine"]["maxFramerate"], 120);
-    assert_eq!(global(root).unwrap(), initial_global);
+    let mut expected_global = initial_global;
+    expected_global["gameSetupDeferred"] = json!(false);
+    assert_eq!(global(root).unwrap(), expected_global);
 
     let global_update = json!({
         "gamePath":"", "wine":{"maxFramerate":90}, "protonGe":{"fsyncEnabled":false}
@@ -302,4 +304,27 @@ fn global_values_override_profile_and_paths_stay_in_root() {
         .unwrap()
         .join("ffxivConfig/test.json");
     assert_eq!(read(&copied).unwrap(), Some(json!({"test":true})));
+}
+
+#[test]
+fn deferred_game_setup_survives_settings_saves_until_a_path_is_selected() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    assert_eq!(global(root).unwrap()["gameSetupDeferred"], false);
+    let deferred = json!({"gamePath":"", "gameSetupDeferred":true});
+    validate_global_update(&deferred).unwrap();
+    save_global_update(root, deferred).unwrap();
+    save_global_update(root, json!({"gamePath":"", "developmentMode":true})).unwrap();
+    let profile = active(root).unwrap();
+    let config = load(root, &profile).unwrap();
+    assert_eq!(config["game"]["gamePath"], "");
+    assert_eq!(config["game"]["gameSetupDeferred"], true);
+    let installed = json!({"gamePath":root, "gameSetupDeferred":true});
+    validate_global_update(&installed).unwrap();
+    save_global_update(root, installed).unwrap();
+    assert_eq!(
+        load(root, &profile).unwrap()["game"]["gameSetupDeferred"],
+        false
+    );
+    assert!(validate_global_update(&json!({"gamePath":"", "gameSetupDeferred":"true"})).is_err());
 }
