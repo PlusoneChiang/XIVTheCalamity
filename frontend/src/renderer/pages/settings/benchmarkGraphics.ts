@@ -10,6 +10,7 @@ type GraphicsSettings = Record<string, number>;
 interface GraphicsInfo {
   settings: GraphicsSettings;
   defaults: GraphicsSettings;
+  presets: GraphicsSettings[];
   desktopSize: { width: number; height: number } | null;
 }
 
@@ -23,20 +24,52 @@ const displayFields: readonly Field[] = [
   { key: 'SCREENHEIGHT_DX11', label: 'height', min: 480, max: 16384 },
 ];
 
-const qualityFields: readonly Field[] = [
-  { key: 'Fps', label: 'fps', choices: ['off', '60 FPS'] },
-  { key: 'GraphicsRezoUpscaleType', label: 'upscaling', choices: ['fsr', 'dlss'] },
-  { key: 'GraphicsRezoScale', label: 'render_scale', min: 50, max: 100 },
-  { key: 'DynamicRezoType', label: 'dynamic_resolution', choices: ['off', 'on'] },
-  { key: 'DynamicRezoThreshold', label: 'dynamic_threshold', choices: ['always', 'below_30', 'below_60'] },
-  { key: 'AntiAliasing_DX11', label: 'anti_aliasing', choices: ['off', 'fxaa', 'tscmaa_jitter', 'tscmaa'] },
-  { key: 'ReflectionType_DX11', label: 'reflections', choices: ['off', 'standard', 'high', 'maximum'] },
-  { key: 'ShadowTextureSizeType_DX11', label: 'shadow_resolution', choices: ['512', '1024', '2048'] },
-  { key: 'TextureFilterQuality_DX11', label: 'texture_filtering', choices: ['trilinear', 'anisotropic'], firstValue: 1 },
-  { key: 'TextureAnisotropicQuality_DX11', label: 'anisotropic_filtering', choices: ['4×', '8×', '16×'] },
-  { key: 'SSAO_DX11', label: 'ambient_occlusion', choices: ['off', 'weak', 'strong', 'hbao_standard', 'hbao_quality', 'gtao_standard', 'gtao_quality'] },
-  { key: 'CloudQuality', label: 'cloud_quality', choices: ['standard', 'high', 'maximum'] },
-];
+const upscalingKey = 'GraphicsRezoUpscaleType';
+const switchChoices = ['off', 'on'] as const;
+
+const qualityGroups: Record<string, readonly Field[]> = {
+  resolution_group: [
+    { key: 'GraphicsRezoScale', label: 'render_scale', min: 50, max: 100 },
+    { key: 'DynamicRezoType', label: 'dynamic_resolution', choices: ['off', 'on'] },
+    { key: 'DynamicRezoThreshold', label: 'dynamic_threshold', choices: ['always', 'below_30', 'below_60'] },
+  ],
+  quality_group: [
+    { key: 'AntiAliasing_DX11', label: 'anti_aliasing', choices: ['off', 'fxaa', 'tscmaa_jitter', 'tscmaa'] },
+    { key: 'ReflectionType_DX11', label: 'reflections', choices: ['off', 'standard', 'high', 'maximum'] },
+    { key: 'LodType_DX11', label: 'lod', choices: switchChoices },
+    { key: 'GrassEnableDynamicInterference', label: 'grass_interference', choices: switchChoices },
+    { key: 'TranslucentQuality_DX11', label: 'translucent_quality', choices: ['standard', 'high'] },
+    { key: 'GrassQuality_DX11', label: 'grass_quality', choices: ['off', 'standard', 'high', 'maximum'] },
+    { key: 'CloudQuality', label: 'cloud_quality', choices: ['standard', 'high', 'maximum'] },
+    { key: 'ParallaxOcclusion_DX11', label: 'parallax_occlusion', choices: switchChoices },
+    { key: 'Tessellation_DX11', label: 'tessellation', choices: switchChoices },
+    { key: 'GlareRepresentation_DX11', label: 'glare_representation', choices: ['standard', 'high'] },
+  ],
+  shadow_group: [
+    { key: 'ShadowVisibilityTypeSelf_DX11', label: 'self_shadow', choices: switchChoices },
+    { key: 'ShadowVisibilityTypeOther_DX11', label: 'other_shadow', choices: switchChoices },
+    { key: 'ShadowLOD_DX11', label: 'shadow_lod', choices: switchChoices },
+    { key: 'ShadowBgLOD', label: 'background_shadow_lod', choices: switchChoices },
+    { key: 'ShadowTextureSizeType_DX11', label: 'shadow_resolution', choices: ['512', '1024', '2048'] },
+    { key: 'ShadowCascadeCountType_DX11', label: 'shadow_cascades', choices: ['low', 'medium', 'high'] },
+    { key: 'ShadowSoftShadowType_DX11', label: 'soft_shadows', choices: ['off', 'weak', 'strong'] },
+    { key: 'ShadowLightValidType', label: 'light_shadows', choices: ['off', 'standard', 'high'] },
+  ],
+  texture_group: [
+    { key: 'TextureRezoType', label: 'texture_resolution', choices: ['standard', 'high'] },
+    { key: 'TextureAnisotropicQuality_DX11', label: 'anisotropic_filtering', choices: ['4×', '8×', '16×'] },
+    { key: 'PhysicsTypeSelf_DX11', label: 'self_physics', choices: ['off', 'standard', 'high'] },
+    { key: 'PhysicsTypeOther_DX11', label: 'other_physics', choices: ['off', 'standard', 'high'] },
+  ],
+  effects_group: [
+    { key: 'Vignetting_DX11', label: 'vignetting', choices: switchChoices },
+    { key: 'RadialBlur_DX11', label: 'radial_blur', choices: switchChoices },
+    { key: 'SSAO_DX11', label: 'ambient_occlusion', choices: ['off', 'weak', 'strong', 'hbao_standard', 'hbao_quality', 'gtao_standard', 'gtao_quality'] },
+    { key: 'Glare_DX11', label: 'glare', choices: ['standard', 'high'], firstValue: 1 },
+    { key: 'DistortionWater_DX11', label: 'water_distortion', choices: ['off', 'standard', 'high'] },
+    { key: 'DepthOfField_DX11', label: 'depth_of_field', choices: switchChoices },
+  ],
+};
 
 function addFields(container: HTMLElement, fields: readonly Field[]) {
   return fields.map(field => {
@@ -86,9 +119,23 @@ export function initBenchmarkGraphics(benchmarkPath: HTMLInputElement) {
   const status = requireElement('#benchmarkGraphicsStatus');
   const error = requireElement('#benchmarkGraphicsError');
   const [mode, width, height] = addFields(requireElement('#benchmarkDisplayFields'), displayFields);
-  const qualityControls = addFields(requireElement('#benchmarkQualityFields'), qualityFields);
-  const textureFilter = requireElement<HTMLSelectElement>('#benchmarkGraphics-TextureFilterQuality_DX11');
-  const controls = [mode, width, height, ...qualityControls];
+  const preset = requireElement<HTMLSelectElement>('#benchmarkGraphicsPreset');
+  const detailFields = requireElement('#benchmarkQualityFields');
+  const upscaling = addFields(requireElement('#benchmarkDisplayFields'), [
+    { key: upscalingKey, label: 'upscaling', choices: ['fsr', 'dlss'] },
+  ]);
+  const qualityControls = Object.entries(qualityGroups).flatMap(([group, groupFields]) => {
+    const details = document.createElement('details');
+    const header = document.createElement('summary');
+    header.dataset.i18n = translationPrefix + group;
+    header.textContent = i18n.t(header.dataset.i18n);
+    const container = document.createElement('div');
+    container.className = 'benchmark-options';
+    details.append(header, container);
+    detailFields.append(details);
+    return addFields(container, groupFields);
+  });
+  const controls = [mode, width, height, ...upscaling, ...qualityControls];
   let current: GraphicsInfo | null = null;
   let request = 0;
   let loading = false;
@@ -122,12 +169,11 @@ export function initBenchmarkGraphics(benchmarkPath: HTMLInputElement) {
       : i18n.t(translationPrefix + 'desktop_resolution');
   }
 
-  function updateTextureFilter() {
-    for (const { field, control, row } of qualityControls) {
-      if (field.key === 'TextureAnisotropicQuality_DX11') {
-        control.disabled = row.hidden = textureFilter.value !== '2';
-      }
-    }
+  function updatePreset() {
+    const index = current?.presets.findIndex(candidate =>
+      qualityControls.every(({ field, control }) => control.value === String(candidate[field.key]))
+    );
+    preset.value = index === undefined || index < 0 ? 'custom' : String(index);
   }
 
   function fill(settings: GraphicsSettings) {
@@ -135,7 +181,7 @@ export function initBenchmarkGraphics(benchmarkPath: HTMLInputElement) {
       control.value = String(settings[field.key]);
     }
     updateMode();
-    updateTextureFilter();
+    updatePreset();
   }
 
   function setBusy() {
@@ -193,7 +239,24 @@ export function initBenchmarkGraphics(benchmarkPath: HTMLInputElement) {
     if (saving) event.preventDefault();
   });
   mode.control.addEventListener('change', updateMode);
-  textureFilter.addEventListener('change', updateTextureFilter);
+  for (const { control } of qualityControls) {
+    control.addEventListener('input', updatePreset);
+  }
+  form.addEventListener('invalid', event => {
+    const details = (event.target as HTMLElement).closest('details');
+    if (details) details.open = true;
+  }, true);
+  preset.addEventListener('change', () => {
+    const selection = current?.presets[Number(preset.value)];
+    if (!selection) {
+      updatePreset();
+      return;
+    }
+    for (const { field, control } of qualityControls) {
+      control.value = String(selection[field.key]);
+    }
+    updatePreset();
+  });
   resetButton.addEventListener('click', () => {
     if (current) fill(current.defaults);
   });

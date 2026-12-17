@@ -363,6 +363,14 @@ html[data-theme="light"] .discord-rpc-status[data-status="error"] {
   margin-top: 4px;
 }
 
+#benchmarkComparison {
+  margin-bottom: 8px;
+}
+
+#benchmarkHistory {
+  margin-inline-end: auto;
+}
+
 .benchmark-actions {
   display: flex;
   flex-wrap: wrap;
@@ -385,14 +393,21 @@ html[data-theme="light"] .discord-rpc-status[data-status="error"] {
   grid-column: 1 / -1;
 }
 
-#benchmarkGraphicsFields legend,
 #benchmarkGraphicsFields h3 {
   font-size: 0.9rem;
   font-weight: 600;
 }
 
-#benchmarkGraphicsFields legend {
-  margin-bottom: 8px;
+#benchmarkQualityFields details + details {
+  margin-top: 8px;
+}
+
+#benchmarkQualityFields details > .benchmark-options {
+  margin-top: 8px;
+}
+
+#benchmarkQualityFields summary {
+  cursor: pointer;
 }
 
 #benchmarkGraphicsFields h3 {

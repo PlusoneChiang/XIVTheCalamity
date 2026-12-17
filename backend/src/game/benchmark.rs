@@ -1,3 +1,5 @@
+pub mod history;
+
 use std::{
     collections::BTreeMap,
     ffi::OsString,
@@ -33,19 +35,41 @@ const DISPLAY_FIELDS: &[GraphicsField] = &[
     (SCREEN_WIDTH, 640..=16384, 1920),
     (SCREEN_HEIGHT, 480..=16384, 1080),
 ];
-const QUALITY_FIELDS: &[GraphicsField] = &[
-    ("Fps", 0..=1, 0),
-    ("GraphicsRezoUpscaleType", 0..=1, 0),
-    ("GraphicsRezoScale", 50..=100, 100),
-    ("DynamicRezoType", 0..=1, 0),
-    ("DynamicRezoThreshold", 0..=2, 2),
-    ("AntiAliasing_DX11", 0..=3, 1),
-    ("ReflectionType_DX11", 0..=3, 0),
-    ("ShadowTextureSizeType_DX11", 0..=2, 1),
-    ("TextureFilterQuality_DX11", 1..=2, 1),
-    ("TextureAnisotropicQuality_DX11", 0..=2, 0),
-    ("SSAO_DX11", 0..=6, 5),
-    ("CloudQuality", 0..=2, 0),
+const UPSCALING: &str = "GraphicsRezoUpscaleType";
+// Values follow Evercold’s Settings and GraphicsSettings.Presets tables.
+const QUALITY_FIELDS: &[(&str, RangeInclusive<u32>, [u32; 5])] = &[
+    ("DynamicRezoType", 0..=1, [0, 1, 1, 1, 1]),
+    ("DynamicRezoThreshold", 0..=2, [2, 2, 2, 2, 2]),
+    ("GraphicsRezoScale", 50..=100, [100, 100, 100, 100, 100]),
+    (UPSCALING, 0..=1, [0, 0, 0, 0, 0]),
+    ("LodType_DX11", 0..=1, [0, 0, 1, 1, 1]),
+    ("GrassEnableDynamicInterference", 0..=1, [1, 1, 1, 0, 0]),
+    ("ReflectionType_DX11", 0..=3, [3, 3, 0, 0, 0]),
+    ("AntiAliasing_DX11", 0..=3, [3, 3, 1, 1, 0]),
+    ("TranslucentQuality_DX11", 0..=1, [1, 1, 0, 0, 0]),
+    ("GrassQuality_DX11", 0..=3, [3, 3, 2, 1, 1]),
+    ("CloudQuality", 0..=2, [2, 1, 0, 0, 0]),
+    ("ParallaxOcclusion_DX11", 0..=1, [1, 1, 1, 0, 0]),
+    ("Tessellation_DX11", 0..=1, [1, 1, 1, 0, 0]),
+    ("GlareRepresentation_DX11", 0..=1, [1, 1, 0, 0, 0]),
+    ("ShadowVisibilityTypeSelf_DX11", 0..=1, [1, 1, 1, 1, 1]),
+    ("ShadowVisibilityTypeOther_DX11", 0..=1, [1, 1, 1, 0, 0]),
+    ("ShadowLOD_DX11", 0..=1, [0, 1, 1, 1, 1]),
+    ("ShadowBgLOD", 0..=1, [0, 0, 0, 1, 1]),
+    ("ShadowTextureSizeType_DX11", 0..=2, [2, 2, 1, 1, 1]),
+    ("ShadowCascadeCountType_DX11", 0..=2, [2, 2, 2, 1, 1]),
+    ("ShadowSoftShadowType_DX11", 0..=2, [2, 1, 1, 0, 0]),
+    ("ShadowLightValidType", 0..=2, [2, 1, 1, 0, 0]),
+    ("TextureRezoType", 0..=1, [1, 1, 1, 0, 0]),
+    ("TextureAnisotropicQuality_DX11", 0..=2, [2, 1, 0, 0, 0]),
+    ("PhysicsTypeSelf_DX11", 0..=2, [2, 2, 2, 2, 2]),
+    ("PhysicsTypeOther_DX11", 0..=2, [2, 2, 2, 1, 0]),
+    ("Vignetting_DX11", 0..=1, [1, 1, 1, 0, 0]),
+    ("RadialBlur_DX11", 0..=1, [1, 1, 1, 1, 1]),
+    ("SSAO_DX11", 0..=6, [6, 5, 5, 3, 3]),
+    ("Glare_DX11", 1..=2, [2, 2, 2, 2, 2]),
+    ("DistortionWater_DX11", 0..=2, [2, 2, 2, 2, 2]),
+    ("DepthOfField_DX11", 0..=1, [1, 1, 1, 1, 1]),
 ];
 
 type GraphicsSettings = BTreeMap<&'static str, u32>;
@@ -118,6 +142,7 @@ pub struct BenchmarkRequest {
     #[serde(default)]
     locale: Locale,
     mode: Mode,
+    comparison: Option<String>,
     appearance_slot: Option<u8>,
     costume: u8,
 }
@@ -215,42 +240,221 @@ pub fn graphics(
     let settings = if let Some(edits) = edits {
         let input = edits.as_object().context("Benchmark 圖形設定格式無效。")?;
         ensure!(
-            input.len() == DISPLAY_FIELDS.len() + QUALITY_FIELDS.len(),
+            input.len() == graphics_fields().count(),
             "Benchmark 圖形設定欄位不完整。"
         );
         let mut settings = GraphicsSettings::new();
-        for (key, range, _) in DISPLAY_FIELDS.iter().chain(QUALITY_FIELDS) {
+        for (key, range, _) in graphics_fields() {
             let value = input
-                .get(*key)
+                .get(key)
                 .and_then(Value::as_u64)
                 .and_then(|value| u32::try_from(value).ok())
                 .filter(|value| range.contains(value))
                 .with_context(|| format!("Benchmark 圖形設定的 {key} 數值無效。"))?;
-            settings.insert(*key, value);
+            settings.insert(key, value);
         }
         update_section(
             &mut lines,
             "EVN",
             settings.iter().map(|(&key, &value)| (key, value)),
         );
-        if QUALITY_FIELDS
-            .iter()
-            .any(|(key, _, _)| settings[key] != current[key])
-        {
-            // Keep the official launcher's preset label consistent with custom values.
-            update_section(&mut lines, "EVN", [("SPEC_DX11", 8)]);
+        let saved_preset = ini_number(section(&lines, "EVN"), "SPEC_DX11");
+        let preserve_external_preset = matches!(saved_preset, Some(5..=7 | 9))
+            && QUALITY_FIELDS
+                .iter()
+                .all(|(key, _, _)| *key == UPSCALING || settings[key] == current[key]);
+        if !preserve_external_preset {
+            update_section(&mut lines, "EVN", [("SPEC_DX11", preset_id(&settings))]);
         }
         write_ini(&path, &lines)?;
         settings
     } else {
         current
     };
-    let defaults: GraphicsSettings = DISPLAY_FIELDS
-        .iter()
-        .chain(QUALITY_FIELDS)
-        .map(|&(key, _, value)| (key, value))
+    let defaults: GraphicsSettings = graphics_fields()
+        .map(|(key, _, default)| (key, default))
         .collect();
-    Ok(json!({ "settings": settings, "defaults": defaults, "desktopSize": desktop_size }))
+    let presets: Vec<GraphicsSettings> = (0..5)
+        .map(|index| {
+            QUALITY_FIELDS
+                .iter()
+                .map(|(key, _, values)| (*key, values[index]))
+                .collect()
+        })
+        .collect();
+    Ok(
+        json!({ "settings": settings, "defaults": defaults, "presets": presets, "desktopSize": desktop_size }),
+    )
+}
+
+struct PendingScore {
+    ini: PathBuf,
+    root: PathBuf,
+    previous: Option<[u32; 6]>,
+    comparison: Vec<String>,
+    id: String,
+    settings: GraphicsSettings,
+    environment: Value,
+}
+
+impl PendingScore {
+    fn finish(self) -> Option<Value> {
+        let lines = read_ini(&self.ini).ok()?;
+        let mut result = new_score(&lines, self.previous)?;
+        // A score without a rewritten GHOST section must not inherit the comparison curve.
+        if section(&lines, "GHOST") == self.comparison {
+            result["fps"] = json!([]);
+        }
+        result["id"] = json!(self.id);
+        result["settings"] = json!(self.settings);
+        // Keep the engine's numeric settings separately from the requested launch arguments.
+        let reported: BTreeMap<_, _> = section(&lines, "SCORE")
+            .iter()
+            .filter_map(|line| line.split_once('='))
+            .filter_map(|(key, value)| {
+                Some((
+                    key.trim().strip_prefix("SCORE_")?,
+                    value.trim().parse::<u32>().ok()?,
+                ))
+            })
+            .filter(|(key, _)| key.len() <= 64 && !key.starts_with("TIME"))
+            .take(128)
+            .collect();
+        result["reportedSettings"] = json!(reported);
+        result["environment"] = self.environment;
+        if history::save(&self.root, self.ini.parent()?, &result).is_err() {
+            result["saveFailed"] = json!(true);
+        }
+        Some(result)
+    }
+}
+
+fn run_environment(root: &Path, config: &Value) -> Value {
+    let mut env = json!({
+        "platform": std::env::consts::OS,
+        "arch": std::env::consts::ARCH,
+        "launcher": env!("CARGO_PKG_VERSION"),
+    });
+    if cfg!(target_os = "macos") {
+        let wine = &config["wine"];
+        let version = fs::read_to_string(root.join("wineprefix/.wine-version")).unwrap_or_default();
+        let build = version.trim().trim_end_matches(".tar.xz");
+        env["wine"] = json!(build);
+        // Package versions are pinned by the ffxiv-wine release's NOTICE.md.
+        env["graphics"] = json!(match build {
+            "ffxiv-wine-11.23-ARM64EC-v2026.12.12" | "ffxiv-wine-11.23-x86_64-v2026.12.12" =>
+                "DXMT 0.81",
+            _ => "DXMT",
+        });
+        env["metalFxSpatialEnabled"] =
+            json!(wine["metalFxSpatialEnabled"].as_bool().unwrap_or(false));
+        env["metalFxSpatialFactor"] = json!(wine["metalFxSpatialFactor"].as_f64().unwrap_or(2.0));
+        env["maxFramerate"] = json!(wine["maxFramerate"].as_i64().unwrap_or(60));
+        for key in ["nativeResolution", "metal3PerformanceOverlay"] {
+            env[key] = json!(wine[key].as_bool().unwrap_or(false));
+        }
+    } else if cfg!(target_os = "linux") {
+        let proton = &config["protonGe"];
+        if let Ok(version) = fs::read_to_string(root.join("proton/version.txt")) {
+            env["proton"] = json!(version.trim());
+        }
+        env["graphics"] = json!("DXVK");
+        env["maxFramerate"] = json!(proton["maxFramerate"].as_i64().unwrap_or(0));
+        env["dxvkHudEnabled"] = json!(proton["dxvkHudEnabled"].as_bool().unwrap_or(false));
+    } else {
+        env["graphics"] = json!("Direct3D 11");
+    }
+    env
+}
+
+pub struct BenchmarkRun {
+    pub child: Child,
+    pending: Option<Box<PendingScore>>,
+    pub result: Option<Value>,
+}
+
+impl BenchmarkRun {
+    pub fn exit_code(&mut self) -> std::io::Result<Option<i32>> {
+        let Some(status) = self.child.try_wait()? else {
+            return Ok(None);
+        };
+        // Capture the result on first exit observation, before another run can replace it.
+        if let Some(pending) = self.pending.take()
+            && status.success()
+        {
+            self.result = pending.finish();
+        }
+        Ok(Some(status.code().unwrap_or(-1)))
+    }
+}
+
+fn score_time(score: &[String]) -> Option<[u32; 6]> {
+    Some([
+        ini_number(score, "SCORE_TIMEYEAR")?,
+        ini_number(score, "SCORE_TIMEMONTH")?,
+        ini_number(score, "SCORE_TIMEDAY")?,
+        ini_number(score, "SCORE_TIMEHOUR")?,
+        ini_number(score, "SCORE_TIMEMINUTE")?,
+        ini_number(score, "SCORE_TIMESECOND")?,
+    ])
+}
+
+fn samples(ghost: &[String], count: &str, prefix: &str) -> Vec<u32> {
+    let Some(n) = ini_number(ghost, count).filter(|&n| n <= 512) else {
+        return Vec::new();
+    };
+    (0..n)
+        .map(|i| ini_number(ghost, &format!("{prefix}{i}")).filter(|&v| v <= i32::MAX as u32))
+        .collect::<Option<Vec<_>>>()
+        .unwrap_or_default()
+}
+
+fn score_rank(score: u32) -> usize {
+    1 + [15000, 11000, 8000, 6000, 4000, 2000, 1000]
+        .iter()
+        .take_while(|&&threshold| score < threshold)
+        .count()
+}
+
+fn new_score(lines: &[String], previous: Option<[u32; 6]>) -> Option<Value> {
+    let score = section(lines, "SCORE");
+    let time = score_time(score)?;
+    if Some(time) == previous
+        || time[0] == 0
+        || ini_number(section(lines, "STATUS"), "STATUS_CANCEL") == Some(1)
+    {
+        return None;
+    }
+    let fps = ini_value(score, "SCORE_FPSAVERAGE")?.parse::<f64>().ok()?;
+    if !fps.is_finite() || fps <= 0.0 {
+        return None;
+    }
+    let points = ini_number(score, "SCORE").filter(|&n| n > 0 && n <= i32::MAX as u32)?;
+    let [year, month, day, hour, minute, second] = time;
+    if year > 9999
+        || !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+        || hour > 23
+        || minute > 59
+        || second > 59
+    {
+        return None;
+    }
+    let ghost = section(lines, "GHOST");
+    let preset = ini_number(score, "SCORE_SPEC")
+        .filter(|&v| v <= 9)
+        .unwrap_or_else(|| preset_id(&read_graphics(lines)));
+    Some(json!({
+        "localTime": format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}"),
+        "score": points,
+        "rank": score_rank(points),
+        "preset": preset,
+        "fps": samples(ghost, "KEYS_COUNT", "K"),
+        "loadingMs": samples(ghost, "LOADING_TIMES_COUNT", "T"),
+        "averageFps": fps,
+        "width": ini_number(score, "SCORE_SCREENWIDTH").filter(|&n| n > 0)?,
+        "height": ini_number(score, "SCORE_SCREENHEIGHT").filter(|&n| n > 0)?,
+    }))
 }
 
 pub fn launch(
@@ -259,7 +463,7 @@ pub fn launch(
     config: &Value,
     launch_id: &str,
     desktop_size: Option<Resolution>,
-) -> Result<Child> {
+) -> Result<BenchmarkRun> {
     validate_benchmark_path(&request.benchmark_path)?;
     let benchmark = platform::effective_path(&request.benchmark_path, config)?;
     let user = benchmark.join(USER_DIRECTORY);
@@ -276,6 +480,7 @@ pub fn launch(
         );
     }
 
+    let root = data_dir;
     let data_dir = platform::effective_path(data_dir, config)?;
     let exe = benchmark.join(NATIVE_ENGINE);
     let ini = benchmark.join(SETTINGS_FILE);
@@ -287,9 +492,39 @@ pub fn launch(
     command.current_dir(benchmark.join("game"));
     fs::create_dir_all(&user).context("無法建立測試資料保存目錄。")?;
     request.prepare_ini(&mut lines, &settings);
+    let pending = if matches!(request.mode, Mode::Performance) {
+        let resolution = size.unwrap_or(Resolution {
+            width: settings[SCREEN_WIDTH],
+            height: settings[SCREEN_HEIGHT],
+        });
+        history::prepare(
+            root,
+            &benchmark,
+            &mut lines,
+            request.comparison.as_deref().unwrap_or("best"),
+            resolution.width,
+            resolution.height,
+        )?;
+        Some(Box::new(PendingScore {
+            ini: ini.clone(),
+            root: root.to_owned(),
+            previous: score_time(section(&lines, "SCORE")),
+            comparison: section(&lines, "GHOST").to_vec(),
+            id: launch_id.to_owned(),
+            settings,
+            environment: run_environment(root, config),
+        }))
+    } else {
+        None
+    };
     write_ini(&ini, &lines)?;
-    spawn_logged(&mut command, &data_dir, launch_id, "benchmark.log")
-        .context("無法啟動 Benchmark。")
+    let child = spawn_logged(&mut command, &data_dir, launch_id, "benchmark.log")
+        .context("無法啟動 Benchmark。")?;
+    Ok(BenchmarkRun {
+        child,
+        pending,
+        result: None,
+    })
 }
 
 fn display_resolution(
@@ -319,6 +554,10 @@ impl BenchmarkRequest {
             format!("SYS.Language={language}"),
             format!("SYS.Region={region}"),
             "SYS.UiAssetType=1".to_owned(),
+            format!(
+                "SYS.Fps={}",
+                u8::from(matches!(self.mode, Mode::CharacterCreator))
+            ),
             format!("SYS.ScreenMode={}", settings[SCREEN_MODE]),
         ];
         if let Some(Resolution { width, height }) = size {
@@ -348,6 +587,9 @@ impl BenchmarkRequest {
             .map(|(&key, &value)| (key, value))
             .chain([("LANGUAGE", language), ("REGION", region)]);
         update_section(lines, "EVN", environment);
+        if ini_number(section(lines, "EVN"), "SPEC_DX11").is_none() {
+            update_section(lines, "EVN", [("SPEC_DX11", preset_id(settings))]);
+        }
         if matches!(self.mode, Mode::Performance) {
             update_section(
                 lines,
@@ -387,26 +629,49 @@ fn write_ini(path: &Path, lines: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn read_graphics(lines: &[String]) -> GraphicsSettings {
-    let values = section(lines, "EVN");
+fn graphics_fields() -> impl Iterator<Item = (&'static str, &'static RangeInclusive<u32>, u32)> {
     DISPLAY_FIELDS
         .iter()
-        .chain(QUALITY_FIELDS)
+        .map(|(key, range, default)| (*key, range, *default))
+        .chain(
+            QUALITY_FIELDS
+                .iter()
+                .map(|(key, range, values)| (*key, range, values[1])),
+        )
+}
+
+fn preset_id(settings: &GraphicsSettings) -> u32 {
+    (0..5)
+        .find(|&index| {
+            QUALITY_FIELDS
+                .iter()
+                .all(|(key, _, values)| *key == UPSCALING || settings[key] == values[index])
+        })
+        .map_or(8, |index| index as u32)
+}
+
+fn read_graphics(lines: &[String]) -> GraphicsSettings {
+    let values = section(lines, "EVN");
+    graphics_fields()
         .map(|(key, range, default)| {
             let value = ini_number(values, key)
                 .filter(|v| range.contains(v))
-                .unwrap_or(*default);
-            (*key, value)
+                .unwrap_or(default);
+            (key, value)
         })
         .collect()
 }
 
 fn ini_number(section: &[String], key: &str) -> Option<u32> {
+    ini_value(section, key)?.parse().ok()
+}
+
+fn ini_value<'a>(section: &'a [String], key: &str) -> Option<&'a str> {
     section
         .iter()
         .filter_map(|line| line.split_once('='))
         .find(|(name, _)| name.trim().eq_ignore_ascii_case(key))
-        .and_then(|(_, value)| value.trim().parse().ok())
+        .map(|(_, value)| value.trim())
 }
 
 fn section<'a>(lines: &'a [String], name: &str) -> &'a [String] {
@@ -461,6 +726,73 @@ mod tests {
     use super::*;
 
     #[test]
+    fn official_presets_match_with_either_upscaler() {
+        for index in 0..5 {
+            let mut settings: GraphicsSettings = QUALITY_FIELDS
+                .iter()
+                .map(|(key, _, values)| (*key, values[index]))
+                .collect();
+            settings.insert(UPSCALING, 1);
+            assert_eq!(preset_id(&settings), index as u32);
+            settings.insert("GraphicsRezoScale", 75);
+            assert_eq!(preset_id(&settings), 8);
+        }
+    }
+
+    #[test]
+    fn only_reports_fresh_completed_scores() {
+        let ini = "[SCORE]\nSCORE=11549\nSCORE_TIMEYEAR=2026\nSCORE_TIMEMONTH=12\nSCORE_TIMEDAY=14\nSCORE_TIMEHOUR=13\nSCORE_TIMEMINUTE=39\nSCORE_TIMESECOND=32\nSCORE_SCREENWIDTH=1600\nSCORE_SCREENHEIGHT=900\nSCORE_FPSAVERAGE=65.876709\n[STATUS]\nSTATUS_CANCEL=0";
+        let parse = |text: &str| text.lines().map(str::to_owned).collect::<Vec<_>>();
+        let lines = parse(ini);
+        let previous = score_time(section(&lines, "SCORE"));
+        assert_eq!(
+            new_score(&lines, None),
+            Some(json!({
+                "localTime":"2026-12-14T13:39:32","rank":2,"preset":1,"fps":[],"loadingMs":[],
+                "score": 11549, "averageFps": 65.876709, "width": 1600, "height": 900
+            }))
+        );
+        for (rank, threshold) in [15000, 11000, 8000, 6000, 4000, 2000, 1000]
+            .into_iter()
+            .enumerate()
+        {
+            assert_eq!(score_rank(threshold), rank + 1);
+            assert_eq!(score_rank(threshold - 1), rank + 2);
+        }
+        let full = parse(&format!(
+            "{ini}\n[GHOST]\nKEYS_COUNT=2\nK0=74\nK1=86\nK2=90\nLOADING_TIMES_COUNT=1\nT0=1804"
+        ));
+        let result = new_score(&full, None).unwrap();
+        assert_eq!(result["fps"], json!([74, 86]));
+        assert_eq!(result["loadingMs"], json!([1804]));
+        let temp = tempfile::tempdir().unwrap();
+        let ini_path = temp.path().join(SETTINGS_FILE);
+        write_ini(&ini_path, &full).unwrap();
+        let run = PendingScore {
+            ini: ini_path,
+            root: temp.path().to_owned(),
+            previous: None,
+            comparison: Vec::new(),
+            id: "1-123".to_owned(),
+            settings: read_graphics(&full),
+            environment: run_environment(temp.path(), &json!({})),
+        };
+        let saved = run.finish().unwrap();
+        assert_eq!(history::list(temp.path()).unwrap(), vec![saved]);
+        assert!(temp.path().join("data/s20261214133932.dat").exists());
+        assert!(new_score(&lines, previous).is_none());
+        assert!(new_score(&parse(&ini.replace("SECOND=32", "SECOND=33")), previous).is_some());
+        for invalid in ["CANCEL=1", "NaN", "0"] {
+            let key = if invalid == "CANCEL=1" {
+                "CANCEL=0"
+            } else {
+                "65.876709"
+            };
+            assert!(new_score(&parse(&ini.replace(key, invalid)), None).is_none());
+        }
+    }
+
+    #[test]
     fn modes_and_display_have_distinct_arguments() {
         let mut request: BenchmarkRequest = serde_json::from_value(json!({
             "benchmarkPath": "/tmp/benchmark",
@@ -492,6 +824,14 @@ mod tests {
             assert!(args.contains(&"SYS.Region=2".into()));
             assert!(args.contains(&"SYS.UiAssetType=1".into()));
             assert!(args.contains(&"SYS.GraphicsRezoScale=75".into()));
+            for (key, _, _) in QUALITY_FIELDS {
+                assert!(args.contains(&format!("SYS.{key}={}", settings[key]).into()));
+            }
+            assert!(args.contains(&"SYS.Fps=0".into()));
+            assert!(!args.iter().any(|arg| {
+                arg.to_string_lossy()
+                    .starts_with("SYS.TextureFilterQuality_DX11=")
+            }));
             let (width, height) = if mode == BORDERLESS {
                 (3024, 1964)
             } else {
@@ -519,6 +859,7 @@ mod tests {
             )
             .unwrap();
         assert!(creator.contains(&"Bench.CharacterCreation=1".into()));
+        assert!(creator.contains(&"SYS.Fps=1".into()));
         assert!(
             !creator
                 .iter()
@@ -596,6 +937,7 @@ mod tests {
             benchmark_path: path.to_path_buf(),
             locale: Locale::EnGb,
             mode: Mode::Performance,
+            comparison: None,
             appearance_slot: Some(40),
             costume: 31,
         };
@@ -644,6 +986,7 @@ mod tests {
             benchmark_path: benchmark.clone(),
             locale: Locale::Ko,
             mode: Mode::CharacterCreator,
+            comparison: None,
             appearance_slot: None,
             costume: 0,
         };
@@ -651,8 +994,9 @@ mod tests {
             "wine": { "gameModeLoaderEnabled": false },
             "dalamud": { "enabled": true, "useEntryPoint": true }
         });
-        let mut child = launch(&request, &root, &config, "test", None).unwrap();
-        assert!(child.wait().unwrap().success());
+        let mut run = launch(&request, &root, &config, "test", None).unwrap();
+        assert!(run.pending.is_none());
+        assert!(run.child.wait().unwrap().success());
         let log = fs::read_to_string(root.join("logs/benchmark.log")).unwrap();
         let lines: Vec<_> = log.lines().collect();
         assert_eq!(lines[0], game.to_str().unwrap());

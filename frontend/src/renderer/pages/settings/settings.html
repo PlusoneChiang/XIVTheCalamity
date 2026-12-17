@@ -554,6 +554,12 @@ data-styled.g160[id="sc-1ykasxb-0"]{content:"eDynhg,"}/*!sc*/
           <button id="openBenchmarkGraphicsButton" type="button" data-i18n="settings.benchmark.graphics.title" disabled>圖形設定</button>
         </div>
         <div id="benchmarkAppearanceOptions">
+          <label for="benchmarkComparison" data-i18n="settings.benchmark.compare_run">跑分時比較曲線</label>
+          <select id="benchmarkComparison">
+            <option value="best" data-i18n="settings.benchmark.compare_best">相同解析度的最高分</option>
+            <option value="last" data-i18n="settings.benchmark.compare_last">上次測試</option>
+            <option value="none" data-i18n="settings.benchmark.compare_none">不比較</option>
+          </select>
           <div class="benchmark-options">
             <div>
               <label for="benchmarkAppearance" data-i18n="settings.benchmark.appearance">角色外觀</label>
@@ -572,6 +578,7 @@ data-styled.g160[id="sc-1ykasxb-0"]{content:"eDynhg,"}/*!sc*/
         </div>
         <p id="benchmarkError" role="alert" hidden></p>
         <div class="benchmark-actions">
+          <button id="benchmarkHistory" type="button" data-i18n="settings.benchmark.history_button">歷史紀錄</button>
           <button id="cancelBenchmarkButton" type="button" data-i18n="button.cancel">取消</button>
           <button type="submit" data-i18n="settings.benchmark.run">執行</button>
         </div>
@@ -583,11 +590,20 @@ data-styled.g160[id="sc-1ykasxb-0"]{content:"eDynhg,"}/*!sc*/
     <h2 id="benchmarkGraphicsTitle" data-i18n="settings.benchmark.graphics.title">圖形設定</h2>
     <form id="benchmarkGraphicsForm" class="form-group">
       <fieldset id="benchmarkGraphicsFields" disabled>
-        <legend data-i18n="settings.benchmark.graphics.display">顯示</legend>
+        <label for="benchmarkGraphicsPreset" data-i18n="settings.benchmark.graphics.preset">畫質預設</label>
+        <select id="benchmarkGraphicsPreset">
+          <option value="0" data-i18n="settings.benchmark.graphics.preset_0">最高品質</option>
+          <option value="1" data-i18n="settings.benchmark.graphics.preset_1">高品質（桌上型電腦）</option>
+          <option value="2" data-i18n="settings.benchmark.graphics.preset_2">高品質（筆記型電腦）</option>
+          <option value="3" data-i18n="settings.benchmark.graphics.preset_3">標準品質（桌上型電腦）</option>
+          <option value="4" data-i18n="settings.benchmark.graphics.preset_4">標準品質（筆記型電腦）</option>
+          <option value="custom" data-i18n="settings.benchmark.graphics.custom" disabled>自訂</option>
+        </select>
+        <h3 data-i18n="settings.benchmark.graphics.display">顯示</h3>
         <div id="benchmarkDisplayFields" class="benchmark-options"></div>
         <p id="benchmarkDesktopSize" class="help-text" hidden></p>
         <h3 data-i18n="settings.benchmark.graphics.quality">畫質</h3>
-        <div id="benchmarkQualityFields" class="benchmark-options"></div>
+        <div id="benchmarkQualityFields"></div>
       </fieldset>
       <p id="benchmarkGraphicsStatus" class="help-text" role="status" hidden></p>
       <p id="benchmarkGraphicsError" role="alert" hidden></p>

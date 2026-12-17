@@ -94,6 +94,7 @@ pub(super) fn dispatch(
             }
             Value::Null
         }
+        ("GET", "/api/game/benchmark/history") => ok(json!(game::benchmark::history::list(root)?)),
         ("POST", "/api/game/benchmark/options") => {
             let benchmark = Path::new(field(body, "benchmarkPath")?);
             ok(game::benchmark::options(benchmark)?)
@@ -128,15 +129,15 @@ pub(super) fn dispatch(
                 ensure_benchmark_idle(&mut games)?;
                 let request =
                     serde_json::from_value(body.clone()).context("Benchmark 選項格式無效。")?;
-                let child = game::benchmark::launch(
+                let run = game::benchmark::launch(
                     &request,
                     root,
                     &config,
                     &launch_id,
                     benchmark_desktop_size(window, &config),
                 )?;
-                let result = ok(json!({"processId":child.id(),"launchId":launch_id}));
-                games.insert(launch_id, TrackedGame::Benchmark(child));
+                let result = ok(json!({"processId":run.child.id(),"launchId":launch_id}));
+                games.insert(launch_id, TrackedGame::Benchmark(run));
                 return Ok((200, result));
             }
             let profile = config::active(root)?;
@@ -229,8 +230,12 @@ pub(super) fn dispatch(
                         .get_mut(launch_id.as_ref())
                         .context("找不到指定的遊戲啟動紀錄")?;
                     if let Some(exit_code) = tracked.exit_code()? {
-                        games.remove(launch_id.as_ref());
-                        break ok(json!({"exitCode":exit_code}));
+                        let mut response = json!({"exitCode": exit_code});
+                        if let Some(TrackedGame::Benchmark(run)) = games.remove(launch_id.as_ref())
+                        {
+                            response["benchmarkResult"] = run.result.unwrap_or(Value::Null);
+                        }
+                        break ok(response);
                     }
                 }
                 std::thread::sleep(Duration::from_millis(400));

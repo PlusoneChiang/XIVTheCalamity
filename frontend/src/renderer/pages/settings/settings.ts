@@ -11,6 +11,8 @@ import i18n from '../../i18n/index.ts';
 import { applyTheme } from '../../utils/theme.ts';
 import { getLastUsedAccount, deleteOTPSecret, getAccountsWithProfiles, bindProfile, unbindProfile } from '../../utils/credentialsStore.ts';
 import { getDalamudVersionDisplay } from './dalamudVersion.ts';
+import { initBenchmarkResults } from './benchmarkResults.ts';
+import { loadHistory, type BenchmarkResult } from './benchmarkTypes.ts';
 import { initBenchmarkGraphics } from './benchmarkGraphics.ts';
 
 let currentConfig: AppConfig | null = null;
@@ -549,6 +551,26 @@ function initBenchmarkDialog() {
   const fields = requireElement<HTMLFieldSetElement>('#benchmarkForm fieldset');
   const benchmarkPath = requireElement<HTMLInputElement>('#benchmarkPath');
   const graphics = initBenchmarkGraphics(benchmarkPath);
+  const results = initBenchmarkResults();
+  const comparison = requireElement<HTMLSelectElement>('#benchmarkComparison');
+  requireElement('#benchmarkHistory').addEventListener('click', () => void results.showHistory());
+
+  async function refreshComparisons() {
+    const selected = comparison.value;
+    comparison.length = 3;
+    try {
+      const history = await loadHistory();
+      for (const run of history) {
+        if (run.fps.length) {
+          comparison.add(new Option(`${run.localTime.replace('T', ' ')} · ${run.width} × ${run.height} · ${run.score}`, run.id));
+        }
+      }
+      if (Array.from(comparison.options).some(option => option.value === selected)) comparison.value = selected;
+    } catch {
+      error.textContent = i18n.t('settings.benchmark.history_unavailable');
+      error.hidden = false;
+    }
+  }
   const localeSelect = requireElement<HTMLSelectElement>('#benchmarkLocale');
   const mode = requireElement<HTMLSelectElement>('#benchmarkMode');
   const appearance = requireElement<HTMLSelectElement>('#benchmarkAppearance');
@@ -620,6 +642,7 @@ function initBenchmarkDialog() {
   openButton.addEventListener('click', () => {
     error.hidden = true;
     dialog.showModal();
+    void refreshComparisons();
     void refreshOptions();
     void graphics.refresh();
   });
@@ -675,6 +698,7 @@ function initBenchmarkDialog() {
           benchmarkPath: benchmarkPath.value,
           locale: localeSelect.value,
           mode: mode.value,
+          comparison: comparison.value,
           appearanceSlot: !characterCreator && appearance.value ? Number(appearance.value) : null,
           costume: characterCreator ? 0 : Number(costume.value)
         }
@@ -682,11 +706,18 @@ function initBenchmarkDialog() {
       const { launchId } = await handleApiResponse<GameLaunchResult>(response);
       launched = true;
       const exitResponse = await window.xivtc.backend.call(`/api/game/wait-exit?launchId=${encodeURIComponent(launchId)}`);
-      const { exitCode } = await handleApiResponse<{ exitCode: number | null }>(exitResponse);
+      const { exitCode, benchmarkResult } = await handleApiResponse<{
+        exitCode: number | null;
+        benchmarkResult: BenchmarkResult | null;
+      }>(exitResponse);
       if (exitCode !== null && exitCode !== 0) {
         void showAlert(i18n.t('settings.benchmark.exit_error', { code: exitCode }), { kind: 'warning' });
       } else if (characterCreator) {
         await refreshOptions();
+      } else if (benchmarkResult) {
+        await results.show(benchmarkResult);
+      } else {
+        void showAlert(i18n.t('settings.benchmark.result_unavailable'));
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

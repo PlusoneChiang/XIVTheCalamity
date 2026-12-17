@@ -3,6 +3,7 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde_json::{Value, json};
 use std::{
     fs,
+    io::Write,
     path::Path,
     process::Command,
     sync::Mutex,
@@ -283,6 +284,23 @@ pub(super) fn dispatch(
                 Some(path) => json!({"success":true,"path":path}),
                 None => json!({"success":false,"canceled":true}),
             }
+        }
+        ("POST", "/api/app/benchmark-report/save") => {
+            let report = field(body, "report")?;
+            anyhow::ensure!(report.len() <= 128 * 1024, "Benchmark 報告超出大小限制。");
+            if let Some(path) = rfd::FileDialog::new()
+                .set_file_name("evercold-benchmark.txt")
+                .add_filter("Text", &["txt"])
+                .save_file()
+            {
+                let mut staged = tempfile::NamedTempFile::new_in(
+                    path.parent().context("找不到報告儲存目錄。")?,
+                )?;
+                staged.write_all(report.as_bytes())?;
+                staged.as_file().sync_all()?;
+                staged.persist(path)?;
+            }
+            json!({"success":true})
         }
         ("POST", "/api/shell/open-external") => {
             let url = reqwest::Url::parse(field(body, "url")?)?;

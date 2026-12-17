@@ -1,0 +1,74 @@
+.notice-dialog.benchmark-results {
+  width: min(720px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  box-sizing: border-box;
+}
+
+.benchmark-results h3 {
+  margin: 1em 0 .4em;
+}
+
+.benchmark-result-actions,
+.benchmark-result-selection,
+.benchmark-result-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem 1rem;
+}
+
+.benchmark-result-actions {
+  margin-top: 1rem;
+}
+
+.benchmark-result-actions > :last-child {
+  margin-inline-start: auto;
+}
+
+.benchmark-result-selection select {
+  flex: 1 1 15rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.benchmark-result-stats {
+  margin: .8rem 0;
+}
+
+.benchmark-result-stats dd {
+  margin: .25rem 0 0;
+  font-size: 1.2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.benchmark-result-curve {
+  display: block;
+  width: 100%;
+  color: inherit;
+}
+
+.benchmark-result-curve .grid {
+  stroke: currentColor;
+  opacity: .2;
+}
+
+.benchmark-result-curve text {
+  fill: currentColor;
+  font-size: 12px;
+}
+
+.benchmark-result-curve .primary {
+  stroke: #238bcb;
+}
+
+.benchmark-result-curve .comparison {
+  stroke: currentColor;
+  stroke-dasharray: 5 4;
+}
+
+.benchmark-result-curve polyline {
+  fill: none;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
