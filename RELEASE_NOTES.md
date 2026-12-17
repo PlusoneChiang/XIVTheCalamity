@@ -1,5 +1,19 @@
 # Release Notes
 
+## v3.2.0
+
+#### 🇹🇼 zh-TW
+
+- Benchmark 加入官方預設顯示設定。
+- 優化 Benchmark 功能，增加測試結果快速分析功能。 
+- 改善遊戲安裝流程。
+
+#### 🇺🇸 English
+
+- Added the official graphics presets to the benchmark.
+- Improved the benchmark with a new results overview for quick analysis.
+- Streamlined the game installation process.
+
 ## v3.1.1
 
 #### 🇹🇼 zh-TW
