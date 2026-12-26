@@ -1,5 +1,15 @@
 # Release Notes
 
+## v3.2.1
+
+#### 🇹🇼 zh-TW
+
+- macOS 版 Wine 升級至 12.0-rc3。
+
+#### 🇺🇸 English
+
+- Updated Wine on macOS to 12.0-rc3.
+
 ## v3.2.0
 
 #### 🇹🇼 zh-TW
