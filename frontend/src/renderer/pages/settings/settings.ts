@@ -246,7 +246,7 @@ function populateForm(config: AppConfig | null, applyVisuals = false) {
   
   // Wine settings
   const wineRuntime = requireElement<HTMLSelectElement>('#wineRuntime');
-  wineRuntime.value = config.wine?.runtime ?? 'ffxiv-wine-11.23-x86_64';
+  wineRuntime.value = config.wine?.runtime ?? 'ffxiv-wine-12.0-rc3-x86_64';
   const gameModeLoader = config.wine?.gameModeLoaderEnabled;
   requireElement('#gameModeLoaderGroup').classList.toggle('hidden', typeof gameModeLoader !== 'boolean');
   requireElement<HTMLInputElement>('#gameModeLoaderEnabled').checked = gameModeLoader === true;
@@ -807,7 +807,7 @@ function updateWineRuntimeDetails() {
   description.dataset.i18n = detailsKey;
   description.textContent = i18n.t(detailsKey);
 
-  const isArm64ec = runtime.value === 'ffxiv-wine-11.23-arm64ec';
+  const isArm64ec = runtime.value === 'ffxiv-wine-12.0-rc3-arm64ec';
   requireElement<HTMLInputElement>('#gameModeLoaderEnabled').disabled = isArm64ec;
   const loaderHelp = requireElement('#gameModeLoaderHelp');
   const helpKey = isArm64ec

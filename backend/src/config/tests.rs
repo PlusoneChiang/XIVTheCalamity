@@ -67,31 +67,31 @@ fn wine_runtime_is_global_and_independent_of_test_mode() {
     create_profile(root, "Raid", false).unwrap();
     write(
         &profile_dir(root, "Raid").unwrap().join("config.json"),
-        &json!({"wine":{"runtime":"ffxiv-wine-11.23-arm64ec"}}),
+        &json!({"wine":{"runtime":"ffxiv-wine-12.0-rc3-arm64ec"}}),
     )
     .unwrap();
     assert_eq!(
         load(root, "Raid").unwrap()["wine"]["runtime"],
-        "ffxiv-wine-11.23-x86_64"
+        "ffxiv-wine-12.0-rc3-x86_64"
     );
 
-    let update = json!({"gamePath":"", "developmentMode":false, "wine":{"runtime":"ffxiv-wine-11.23-arm64ec","maxFramerate":120}});
+    let update = json!({"gamePath":"", "developmentMode":false, "wine":{"runtime":"ffxiv-wine-12.0-rc3-arm64ec","maxFramerate":120}});
     validate_global_update(&update).unwrap();
     save_global_update(root, update).unwrap();
     for profile in ["default", "Raid"] {
         assert_eq!(
             load(root, profile).unwrap()["wine"]["runtime"],
-            "ffxiv-wine-11.23-arm64ec"
+            "ffxiv-wine-12.0-rc3-arm64ec"
         );
     }
 
     save_global_update(root, json!({"gamePath":"", "developmentMode":true})).unwrap();
     let saved = save_global_update(root, json!({"gamePath":"", "developmentMode":false})).unwrap();
-    assert_eq!(saved["wine"]["runtime"], "ffxiv-wine-11.23-arm64ec");
+    assert_eq!(saved["wine"]["runtime"], "ffxiv-wine-12.0-rc3-arm64ec");
     assert_eq!(saved["wine"]["maxFramerate"], 120);
     assert_eq!(
         load(root, "Raid").unwrap()["wine"]["runtime"],
-        "ffxiv-wine-11.23-arm64ec"
+        "ffxiv-wine-12.0-rc3-arm64ec"
     );
     assert!(
         validate_global_update(&json!({"gamePath":"", "wine":{"runtime":"arbitrary-url"}}))
@@ -99,9 +99,11 @@ fn wine_runtime_is_global_and_independent_of_test_mode() {
     );
 
     for (legacy, expected) in [
-        ("winecx-11.17", "ffxiv-wine-11.23-x86_64"),
-        ("winecx-12.0-rc1-x86_64", "ffxiv-wine-11.23-x86_64"),
-        ("winecx-12.0-rc1-arm64ec", "ffxiv-wine-11.23-arm64ec"),
+        ("ffxiv-wine-11.23-x86_64", "ffxiv-wine-12.0-rc3-x86_64"),
+        ("ffxiv-wine-11.23-arm64ec", "ffxiv-wine-12.0-rc3-arm64ec"),
+        ("winecx-11.17", "ffxiv-wine-12.0-rc3-x86_64"),
+        ("winecx-12.0-rc1-x86_64", "ffxiv-wine-12.0-rc3-x86_64"),
+        ("winecx-12.0-rc1-arm64ec", "ffxiv-wine-12.0-rc3-arm64ec"),
     ] {
         write(
             &root.join("global.json"),

@@ -17,7 +17,7 @@ use crate::platform::environment::{
     EnvironmentError, check_cancelled, find_runtime, install_staged, progress, with_archive,
 };
 
-const WINE_RELEASE: &str = "v2026.12.12";
+const WINE_RELEASE: &str = "v2026.12.27";
 
 pub(in crate::platform) struct WineRuntime {
     pub arm64ec: bool,
@@ -30,7 +30,7 @@ impl WineRuntime {
         let arch = if arm64ec { "ARM64EC" } else { "x86_64" };
         Self {
             arm64ec,
-            archive_name: format!("ffxiv-wine-11.23-{arch}-{WINE_RELEASE}.tar.xz"),
+            archive_name: format!("ffxiv-wine-12.0-rc3-{arch}-{WINE_RELEASE}.tar.xz"),
         }
     }
 
@@ -534,13 +534,13 @@ mod tests {
         for (id, asset, old_marker) in [
             (
                 None,
+                "ffxiv-wine-12.0-rc3-x86_64-v2026.12.27.tar.xz",
                 "ffxiv-wine-11.23-x86_64-v2026.12.12.tar.xz",
-                "ffxiv-wine-11.23-x86_64-v2026.12.12",
             ),
             (
                 Some(WINE_ARM64EC),
+                "ffxiv-wine-12.0-rc3-ARM64EC-v2026.12.27.tar.xz",
                 "ffxiv-wine-11.23-ARM64EC-v2026.12.12.tar.xz",
-                "ffxiv-wine-11.23-arm64ec-v2026.12.12",
             ),
         ] {
             let runtime = WineRuntime::selected(&json!({"wine":{"runtime":id}}));
@@ -549,7 +549,7 @@ mod tests {
             assert_eq!(
                 url,
                 format!(
-                    "https://github.com/PlusoneChiang/ffxiv-wine/releases/download/v2026.12.12/{asset}"
+                    "https://github.com/PlusoneChiang/ffxiv-wine/releases/download/v2026.12.27/{asset}"
                 )
             );
             assert!(!runtime.has_marker(prefix));

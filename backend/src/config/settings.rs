@@ -9,13 +9,15 @@ use super::{
 };
 
 pub(super) const COMPATIBILITY_SECTIONS: [&str; 2] = ["wine", "protonGe"];
-pub(crate) const WINE_X86_64: &str = "ffxiv-wine-11.23-x86_64";
-pub(crate) const WINE_ARM64EC: &str = "ffxiv-wine-11.23-arm64ec";
+pub(crate) const WINE_X86_64: &str = "ffxiv-wine-12.0-rc3-x86_64";
+pub(crate) const WINE_ARM64EC: &str = "ffxiv-wine-12.0-rc3-arm64ec";
 
 pub(super) fn parse_wine_runtime_id(id: &str) -> Option<&'static str> {
     match id {
-        WINE_X86_64 | "winecx-11.17" | "winecx-12.0-rc1-x86_64" => Some(WINE_X86_64),
-        WINE_ARM64EC | "winecx-12.0-rc1-arm64ec" => Some(WINE_ARM64EC),
+        WINE_X86_64 | "ffxiv-wine-11.23-x86_64" | "winecx-11.17" | "winecx-12.0-rc1-x86_64" => {
+            Some(WINE_X86_64)
+        }
+        WINE_ARM64EC | "ffxiv-wine-11.23-arm64ec" | "winecx-12.0-rc1-arm64ec" => Some(WINE_ARM64EC),
         _ => None,
     }
 }
