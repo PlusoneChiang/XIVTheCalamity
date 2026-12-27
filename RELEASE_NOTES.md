@@ -1,5 +1,15 @@
 # Release Notes
 
+## v3.2.2
+
+#### 🇹🇼 zh-TW
+
+- 修正 macOS 全螢幕模式下，遊戲畫面遮住輸入法候選字視窗的問題。
+
+#### 🇺🇸 English
+
+- Fixed an issue where the game could hide the input method candidate window in full-screen mode on macOS.
+
 ## v3.2.1
 
 #### 🇹🇼 zh-TW

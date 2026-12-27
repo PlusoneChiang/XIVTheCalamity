@@ -342,7 +342,9 @@ fn run_environment(root: &Path, config: &Value) -> Value {
         env["wine"] = json!(build);
         // Package versions are pinned by the ffxiv-wine release's NOTICE.md.
         env["graphics"] = json!(match build {
-            "ffxiv-wine-12.0-rc3-ARM64EC-v2026.12.27"
+            "ffxiv-wine-12.0-rc3-ARM64EC-v2026.12.27-1"
+            | "ffxiv-wine-12.0-rc3-x86_64-v2026.12.27-1"
+            | "ffxiv-wine-12.0-rc3-ARM64EC-v2026.12.27"
             | "ffxiv-wine-12.0-rc3-x86_64-v2026.12.27"
             | "ffxiv-wine-11.23-ARM64EC-v2026.12.12"
             | "ffxiv-wine-11.23-x86_64-v2026.12.12" => "DXMT 0.81",
