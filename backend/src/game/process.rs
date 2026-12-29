@@ -32,6 +32,48 @@ impl GameProcess {
     }
 }
 
+pub fn await_dalamud(
+    mut launched: std::process::Child,
+    launch_id: &str,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> anyhow::Result<GameProcess> {
+    use std::{
+        sync::atomic::Ordering,
+        time::{Duration, Instant},
+    };
+    let launcher_pid = launched.id();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut status = launched.try_wait()?;
+    let mut tracked = None;
+    while status.is_none() && Instant::now() < deadline && !cancel.load(Ordering::Acquire) {
+        if tracked.is_none() {
+            tracked = find_launched_game(launcher_pid, launch_id);
+        }
+        std::thread::sleep(Duration::from_millis(250));
+        status = launched.try_wait()?;
+    }
+    if status.is_none() {
+        std::thread::spawn(move || {
+            let _ = launched.wait();
+        });
+    }
+    anyhow::ensure!(!cancel.load(Ordering::Acquire), "已取消等待 Dalamud 啟動");
+    if cfg!(windows) {
+        anyhow::ensure!(
+            status.is_some_and(|status| status.success()),
+            "Dalamud Injector 啟動失敗或逾時"
+        );
+    }
+    for _ in 0..10 {
+        anyhow::ensure!(!cancel.load(Ordering::Acquire), "已取消等待遊戲程序");
+        if let Some(process) = tracked.or_else(|| find_launched_game(launcher_pid, launch_id)) {
+            return Ok(process);
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    anyhow::bail!("無法辨認此次 Dalamud 啟動的遊戲程序");
+}
+
 pub fn launch_id() -> String {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)

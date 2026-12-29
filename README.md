@@ -1,4 +1,4 @@
-# XIV The Calamity
+# XIVTheCalamity
 
 <div align="center">
 
@@ -17,13 +17,13 @@
 
 ## 📖 專案簡介
 
-**XIV The Calamity** 是一個開源的《Final Fantasy XIV》跨平台遊戲登入器，靈感來自以下專案：
+**XIVTheCalamity** 是一個開源的《Final Fantasy XIV》跨平台遊戲登入器，靈感來自以下專案：
 
 - **[XIV on Mac (XoM)](https://github.com/marzent/XIV-on-Mac)**
 - **[XIVLauncher](https://github.com/goatcorp/FFXIVQuickLauncher)**
 - **[XIVLauncher.Core](https://github.com/goatcorp/XIVLauncher.Core)**
 
-啟動器以 **Rust** 實作後端，使用 **Tauri 2** 提供跨平台桌面視窗。HTML、CSS 與 TypeScript 前端透過 Vite 打包，並作為內嵌資源隨程式發布。
+啟動器使用 **Rust 與 CPUI** 繪製跨平台桌面視窗。只有登入卡片透過 **Wry** 載入內嵌網頁，以支援官方 reCAPTCHA。
 
 ### 🎯 設計目標
 
@@ -89,24 +89,21 @@
 
 | 組件 | 技術 | 用途 |
 |------|------|------|
-| **UI 視窗** | Tauri 2 + HTML/CSS/TypeScript | 輕量化跨平台桌面 UI 視窗 |
+| **UI 視窗** | CPUI + Wry | 輕量化跨平台桌面 UI 視窗 |
 | **後端核心** | Rust | 遊戲邏輯、下載更新、平台與帳號管理 |
 | **Wine (macOS)** | Wine Crossover (Fork) | macOS Wine 運行環境 |
 | **Wine (Linux)** | `GE-Proton11-16` | Linux Wine 運行環境（自動下載 AppImage 包裝）|
 
-前端透過 Tauri 的 `invoke` 呼叫 Rust 命令，並透過 `Channel` 接收回應與進度。設定頁 iframe 共用父頁的 IPC 通道。
+主視窗先繪製公告區與登入等待畫面，再建立登入卡片。遊戲與環境更新由背景執行緒處理，設定頁及 Benchmark 直接使用 Rust 核心。
 
 ### 專案架構
 
 ```
 XIVTheCalamity/
-├── frontend/              # Vite、HTML、CSS 與 TypeScript
-│   ├── src/               # UI 頁面與元件
-│   └── scripts/           # 前端資源建置腳本
-│
-├── backend/          # Rust 與 Tauri 2 桌面後端
+├── frontend/              # 封裝圖示與季節主題圖片
+├── backend/               # Rust 桌面程式
 │   └── src/
-│       ├── desktop/       # 視窗、IPC 命令與啟動器更新
+│       ├── native/        # CPUI 主視窗、Wry 登入、設定、Benchmark 及啟動器更新
 │       ├── config/        # 設定檔、驗證與儲存
 │       ├── game/          # 遊戲登入、啟動、下載與補丁
 │       └── platform/      # Wine、Proton 與平台相容層
@@ -131,7 +128,7 @@ macOS 的 Wine runtime 由獨立專案建置與發布。 [ffxiv-wine](https://gi
 
 #### Linux 使用者
 
-Linux 版以 `x86_64`（AMD64）AppImage 發行，內含 WebKitGTK 等啟動器相依套件，理論上可在大多數同架構的 Linux 發行版上執行。常見的發行版包括 Ubuntu 22.04 以上、Fedora 38 以上與 Arch Linux 系列。 [AppImage 封裝說明](https://docs.appimage.org/introduction/index.html)
+Linux 版以 `x86_64`（AMD64）AppImage 發行，執行時需要系統提供 GTK 3、WebKitGTK 4.1 與 X11 顯示環境。常見的發行版包括 Ubuntu 22.04 以上、Fedora 38 以上與 Arch Linux 系列。 [AppImage 封裝說明](https://docs.appimage.org/introduction/index.html)
 
 - 系統無法使用 FUSE 時，可加上 `--appimage-extract-and-run` 啟動。
 - 音訊與 Vulkan 驅動由 Linux 系統提供。
@@ -154,9 +151,9 @@ Linux 版以 `x86_64`（AMD64）AppImage 發行，內含 WebKitGTK 等啟動器�
 ## 👨‍💻 開發與建置指南
 
 ### 開發需求
-- Node.js 24（與 CI 一致）
+- Node.js 24（僅升版與發佈中繼資料工具需要）
 - Rust 工具鏈（macOS／Windows／Linux 開發版）
-- WebKitGTK 4.1 開發套件（Linux）
+- WebKitGTK 4.1、GTK 3、X11 開發套件（Linux），封裝時另需 appimagetool
 
 ### 快速建置開發版
 
@@ -179,7 +176,7 @@ Linux 版以 `x86_64`（AMD64）AppImage 發行，內含 WebKitGTK 等啟動器�
 
 #### Windows
 
-Windows 的本機開發腳本會建置 Rust／Tauri 版。請安裝 Node.js 24、Rust、MSVC C++ Build Tools、Windows SDK 與 WebView2 Runtime，並執行 `rustup target add x86_64-pc-windows-msvc`。
+請安裝 Rust、MSVC C++ Build Tools、Windows SDK 與 WebView2 Runtime，並執行 `rustup target add x86_64-pc-windows-msvc`。
 
 ```powershell
 powershell ./scripts/build-windows.ps1

@@ -46,7 +46,19 @@ pub fn defaults() -> Value {
     })
 }
 
+fn normalize_update_channel(global: &mut Value) {
+    if global["developmentMode"] != true && global["enablePreRelease"] == true {
+        global["enablePreRelease"] = json!(false);
+    }
+}
+
 pub fn global(root: &Path) -> Result<Value> {
+    let mut settings = read_global(root)?;
+    normalize_update_channel(&mut settings);
+    Ok(settings)
+}
+
+fn read_global(root: &Path) -> Result<Value> {
     if let Some(mut value) = read(&root.join("global.json"))? {
         anyhow::ensure!(value.is_object(), "全域設定格式無效");
         if value.get("gameSetupDeferred").is_none() {
@@ -66,6 +78,7 @@ pub fn global(root: &Path) -> Result<Value> {
 
 pub fn save_global_update(root: &Path, mut update: Value) -> Result<Value> {
     let previous = global(root)?;
+    normalize_update_channel(&mut update);
     if update["gamePath"]
         .as_str()
         .is_some_and(|path| !path.is_empty())

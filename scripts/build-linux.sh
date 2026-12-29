@@ -33,7 +33,7 @@ BUILD_DIR="$TARGET_DIR/$TARGET/release"
 OUTPUT_DIR="$PROJECT_ROOT/Release/linux-x64"
 APP="$OUTPUT_DIR/XIVTheCalamity"
 
-for tool in node npm cargo pkg-config; do
+for tool in cargo pkg-config; do
     if ! command -v "$tool" >/dev/null; then
         printf '找不到 %s，請先安裝並確認它在 PATH 中。\n' "$tool" >&2
         exit 1
@@ -45,29 +45,26 @@ if ! pkg-config --exists webkit2gtk-4.1; then
     exit 1
 fi
 
-echo '安裝鎖定的前端相依套件'
-npm --prefix frontend ci
-
+cargo build --manifest-path "$MANIFEST" --release --locked --target "$TARGET" --target-dir "$TARGET_DIR"
 if "$appimage"; then
-    echo '建置 Rust 桌面程式並打包 AppImage'
-    # Tauri 的 beforeBuildCommand 會建置 Vite 前端。
-    # linuxdeploy 的 AppImage 外掛可在沒有 FUSE 的環境中解壓執行。
-    (
-        cd backend
-        APPIMAGE_EXTRACT_AND_RUN=1 CARGO_TARGET_DIR="$TARGET_DIR" \
-            npm exec --yes --package=@tauri-apps/cli@2 -- \
-            tauri build --target "$TARGET" --bundles appimage -- --locked
-    )
-    VERSION="$(node -p 'require("./backend/tauri.conf.json").version')"
-    APPIMAGE_NAME="XIVTheCalamity_${VERSION}_amd64.AppImage"
-    APP="$OUTPUT_DIR/$APPIMAGE_NAME"
-    install -D -m 755 "$BUILD_DIR/bundle/appimage/$APPIMAGE_NAME" "$APP"
+    command -v appimagetool >/dev/null || { echo "Install appimagetool or use --native." >&2; exit 1; }
+    VERSION="$(awk -F'"' '/^version = / { print $2; exit }' "$MANIFEST")"
+    APP="$OUTPUT_DIR/XIVTheCalamity_${VERSION}_amd64.AppImage"
+    mkdir -p "$OUTPUT_DIR"
+    appdir="$(mktemp -d "$BUILD_DIR/AppDir.XXXXXXXX")"
+    trap 'rm -rf "$appdir"' EXIT
+    install -m755 "$BUILD_DIR/xivthecalamity" "$appdir/AppRun"
+    cp frontend/build/icons/256x256.png "$appdir/xivthecalamity.png"
+    cat > "$appdir/xivthecalamity.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=XIVTheCalamity
+Exec=AppRun
+Type=Application
+Icon=xivthecalamity
+Categories=Game;
+DESKTOP
+    ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 appimagetool "$appdir" "$APP"
 else
-    echo '建置 Vite 前端'
-    npm --prefix frontend run build:renderer
-
-    echo '編譯 Linux Rust 桌面程式'
-    cargo build --manifest-path "$MANIFEST" --release --locked --target "$TARGET" --target-dir "$TARGET_DIR"
     install -D -m 755 "$BUILD_DIR/xivthecalamity" "$APP"
 fi
 

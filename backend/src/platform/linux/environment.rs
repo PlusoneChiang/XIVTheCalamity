@@ -7,11 +7,52 @@ use std::{
 
 use anyhow::{Context, Result, bail, ensure};
 use reqwest::blocking::Client;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::platform::environment::{
     check_cancelled, find_runtime, install_staged, resource, with_archive,
 };
+
+const PROTON: &str = "GE-Proton11-16";
+const PREFIX_MARKER: &str = ".proton-version";
+
+fn has_proton(path: &Path) -> bool {
+    path.join("files/bin/wine64").is_file() || path.join("files/bin/wine").is_file()
+}
+
+pub(in crate::platform) fn installed(root: &Path) -> bool {
+    has_proton(&root.join("proton/current"))
+        && fs::read_to_string(root.join("proton/version.txt")).is_ok_and(|s| s.trim() == PROTON)
+}
+
+fn prefix_files_exist(prefix: &Path) -> bool {
+    prefix.join("drive_c").is_dir()
+        && prefix.join("user.reg").is_file()
+        && prefix.join("system.reg").is_file()
+}
+
+pub(in crate::platform) fn prefix_ready(prefix: &Path) -> bool {
+    prefix_files_exist(prefix)
+        && fs::read_to_string(prefix.join(PREFIX_MARKER)).is_ok_and(|s| s.trim() == PROTON)
+}
+
+pub(in crate::platform) fn mark_prefix(prefix: &Path) -> Result<()> {
+    ensure!(
+        prefix_files_exist(prefix),
+        "GE-Proton Prefix 初始化不完整。"
+    );
+    fs::write(prefix.join(PREFIX_MARKER), PROTON)?;
+    Ok(())
+}
+
+fn archive_progress(package: &str, start: f64, end: f64, mut data: Value) -> Value {
+    let stage = data["stage"].as_str().unwrap_or_default();
+    data["messageKey"] = json!(format!("progress.{stage}_{package}"));
+    // The shared archive downloader reports 5% through 85% for each package.
+    let fraction = (data["percentage"].as_f64().unwrap_or(5.) - 5.) / 80.;
+    data["percentage"] = json!(start + (end - start) * fraction.clamp(0., 1.));
+    data
+}
 
 pub(in crate::platform) fn install_runtime(
     client: &Client,
@@ -19,16 +60,16 @@ pub(in crate::platform) fn install_runtime(
     cancelled: &AtomicBool,
     emit: &mut dyn FnMut(&str, Value),
 ) -> Result<bool> {
-    const PROTON: &str = "GE-Proton11-16";
     let root = data_dir.join("proton");
     let version_path = root.join("version.txt");
     let current = root.join("current");
-    let has_proton = |path: &Path| {
-        path.join("files/bin/wine64").is_file() || path.join("files/bin/wine").is_file()
-    };
-    let proton_changed = !has_proton(&current)
-        || !fs::read_to_string(&version_path).is_ok_and(|s| s.trim() == PROTON);
+    let proton_changed = !installed(data_dir);
+    let umu = data_dir.join("umu");
+    let needs_umu = !umu.join("umu-run").is_file();
+    let proton_end = if needs_umu { 75. } else { 85. };
     if proton_changed {
+        let mut report =
+            |kind: &str, data| emit(kind, archive_progress("proton", 5., proton_end, data));
         let metadata = format!(
             "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases/tags/{PROTON}"
         );
@@ -36,26 +77,43 @@ pub(in crate::platform) fn install_runtime(
             name.ends_with(".tar.gz") && !name.contains("aarch64")
         })?;
         ensure!(tag == PROTON, "GE-Proton 版本與預期不符。");
-        with_archive(client, data_dir, &url, &name, cancelled, emit, |tree| {
-            let proton = find_runtime(tree, &tag, has_proton)?;
-            install_staged(&proton, &current)
-        })?;
+        with_archive(
+            client,
+            data_dir,
+            &url,
+            &name,
+            cancelled,
+            &mut report,
+            |tree| {
+                let proton = find_runtime(tree, &tag, has_proton)?;
+                install_staged(&proton, &current)
+            },
+        )?;
         fs::write(version_path, tag)?;
     }
 
-    let umu = data_dir.join("umu");
-    if !umu.join("umu-run").is_file() {
+    if needs_umu {
+        let start = if proton_changed { proton_end } else { 5. };
+        let mut report = |kind: &str, data| emit(kind, archive_progress("umu", start, 85., data));
         let result = (|| -> Result<()> {
             let (tag, name, url) = find_asset(
                 client,
                 "https://api.github.com/repos/Open-Wine-Components/umu-launcher/releases/latest",
                 |name| name.contains("zipapp") && name.ends_with(".tar"),
             )?;
-            with_archive(client, data_dir, &url, &name, cancelled, emit, |tree| {
-                let package = find_runtime(tree, "umu", |path| path.join("umu-run").is_file())?;
-                fs::write(package.join("version.txt"), tag)?;
-                install_staged(&package, &umu)
-            })
+            with_archive(
+                client,
+                data_dir,
+                &url,
+                &name,
+                cancelled,
+                &mut report,
+                |tree| {
+                    let package = find_runtime(tree, "umu", |path| path.join("umu-run").is_file())?;
+                    fs::write(package.join("version.txt"), tag)?;
+                    install_staged(&package, &umu)
+                },
+            )
         })();
         check_cancelled(cancelled)?;
         if let Err(error) = result {
@@ -143,4 +201,45 @@ pub(in crate::platform) fn install_resources(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runtime_and_prefix_must_both_match_the_pinned_version() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let bin = root.join("proton/current/files/bin");
+        let prefix = root.join("wineprefix");
+        fs::create_dir_all(&bin).unwrap();
+        fs::create_dir_all(prefix.join("drive_c")).unwrap();
+        fs::write(bin.join("wine64"), "").unwrap();
+        fs::write(root.join("proton/version.txt"), PROTON).unwrap();
+        assert!(installed(root));
+        assert!(mark_prefix(&prefix).is_err());
+        for name in ["user.reg", "system.reg"] {
+            fs::write(prefix.join(name), "").unwrap();
+        }
+        assert!(!prefix_ready(&prefix));
+        mark_prefix(&prefix).unwrap();
+        assert!(prefix_ready(&prefix));
+        fs::write(prefix.join(PREFIX_MARKER), "old").unwrap();
+        assert!(!prefix_ready(&prefix));
+        fs::write(root.join("proton/version.txt"), "old").unwrap();
+        assert!(!installed(root));
+    }
+
+    #[test]
+    fn umu_continues_after_proton_without_resetting_download_progress() {
+        let event =
+            |stage, percentage| json!({"stage":stage,"percentage":percentage,"downloadedMB":2.5});
+        let proton = archive_progress("proton", 5., 75., event("installing", 85.));
+        let umu = archive_progress("umu", 75., 85., event("downloading", 5.));
+        assert_eq!(proton["percentage"], umu["percentage"]);
+        assert_eq!(proton["messageKey"], "progress.installing_proton");
+        assert_eq!(umu["messageKey"], "progress.downloading_umu");
+        assert_eq!(umu["downloadedMB"], 2.5);
+    }
 }

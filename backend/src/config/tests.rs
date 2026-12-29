@@ -115,7 +115,7 @@ fn wine_runtime_is_global_and_independent_of_test_mode() {
 }
 
 #[test]
-fn closing_test_mode_clears_dalamud_prerelease_in_each_profile() {
+fn closing_test_mode_clears_both_prerelease_channels() {
     let root = tempfile::tempdir().unwrap();
     let root = root.path();
     create_profile(root, "Raid", false).unwrap();
@@ -138,14 +138,17 @@ fn closing_test_mode_clears_dalamud_prerelease_in_each_profile() {
         load(root, "Raid").unwrap()["dalamud"]["useLatestPreRelease"],
         true
     );
-    save_global_update(root, update(false)).unwrap();
-    save_global_update(root, update(true)).unwrap();
+    assert_eq!(global(root).unwrap()["enablePreRelease"], true);
+    let mut saved = save_global_update(root, update(false)).unwrap();
+    assert_eq!(saved["enablePreRelease"], false);
+    saved["developmentMode"] = json!(true);
+    save_global_update(root, saved).unwrap();
 
     for name in ["default", "Raid"] {
         let config = load(root, name).unwrap();
         assert_eq!(config["dalamud"]["useLatestPreRelease"], false);
         assert_eq!(config["dalamud"]["enabled"], true);
-        assert_eq!(config["launcher"]["enablePreRelease"], true);
+        assert_eq!(config["launcher"]["enablePreRelease"], false);
     }
 }
 
@@ -329,4 +332,20 @@ fn deferred_game_setup_survives_settings_saves_until_a_path_is_selected() {
         false
     );
     assert!(validate_global_update(&json!({"gamePath":"", "gameSetupDeferred":"true"})).is_err());
+}
+
+#[test]
+fn legacy_launcher_preview_requires_test_mode() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(
+        &root.join("global.json"),
+        &json!({"gamePath":"","developmentMode":false,"enablePreRelease":true}),
+    )
+    .unwrap();
+    assert_eq!(global(root).unwrap()["enablePreRelease"], false);
+    assert_eq!(
+        load(root, "default").unwrap()["launcher"]["enablePreRelease"],
+        false
+    );
 }

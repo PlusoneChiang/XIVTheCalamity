@@ -50,44 +50,23 @@ jobs:
         with:
           workspaces: backend -> target
           save-if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
-      - &install_frontend
-        name: Install frontend dependencies
-        run: npm --prefix frontend ci
       - &prepare_updater
-        name: Prepare Tauri updater signing configuration
+        name: Configure signed launcher updates
         shell: bash
         env:
-          HAS_TAURI_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
           XIVTC_RUST_UPDATE_ENDPOINT: ${{ vars.XIVTC_RUST_UPDATE_ENDPOINT }}
           XIVTC_RUST_UPDATE_PRE_RELEASE_ENDPOINT: ${{ vars.XIVTC_RUST_UPDATE_PRE_RELEASE_ENDPOINT }}
           XIVTC_RUST_UPDATE_PUBKEY: ${{ vars.XIVTC_RUST_UPDATE_PUBKEY }}
         run: |
-          if [[ "$HAS_TAURI_SIGNING_KEY" != true ]]; then
-            if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-              echo 'Set the Tauri updater signing private key.' >&2
-              exit 1
-            fi
-            exit 0
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            : "${XIVTC_RUST_UPDATE_PUBKEY:?Set the updater signing public key}"
           fi
-          : "${XIVTC_RUST_UPDATE_PUBKEY:?Set the updater signing public key}"
-          node <<'NODE'
-          const { appendFileSync, writeFileSync } = require('node:fs');
-          const { join } = require('node:path');
-          const env = process.env;
-          const config = join(env.RUNNER_TEMP, 'xivtc-updater.json');
-          writeFileSync(config, JSON.stringify({
-            bundle: { createUpdaterArtifacts: true },
-            plugins: { updater: { pubkey: env.XIVTC_RUST_UPDATE_PUBKEY } }
-          }));
-          appendFileSync(env.GITHUB_ENV, [
-            `TAURI_UPDATER_CONFIG_PATH=${config}`,
-            `XIVTC_RUST_UPDATE_RELEASES=${env.GITHUB_API_URL}/repos/${env.GITHUB_REPOSITORY}/releases`,
-            `XIVTC_RUST_UPDATE_ENDPOINT=${env.XIVTC_RUST_UPDATE_ENDPOINT}`,
-            `XIVTC_RUST_UPDATE_PRE_RELEASE_ENDPOINT=${env.XIVTC_RUST_UPDATE_PRE_RELEASE_ENDPOINT}`,
-            `XIVTC_RUST_UPDATE_PUBKEY=${env.XIVTC_RUST_UPDATE_PUBKEY}`,
-            ''
-          ].join('\n'));
-          NODE
+          {
+            echo "XIVTC_RUST_UPDATE_RELEASES=$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases"
+            echo "XIVTC_RUST_UPDATE_ENDPOINT=$XIVTC_RUST_UPDATE_ENDPOINT"
+            echo "XIVTC_RUST_UPDATE_PRE_RELEASE_ENDPOINT=$XIVTC_RUST_UPDATE_PRE_RELEASE_ENDPOINT"
+            echo "XIVTC_RUST_UPDATE_PUBKEY=$XIVTC_RUST_UPDATE_PUBKEY"
+          } >> "$GITHUB_ENV"
       - name: Prepare macOS notarization key
         if: github.ref_type == 'tag'
         env:
@@ -102,8 +81,6 @@ jobs:
         working-directory: backend
         shell: bash
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           APPLE_CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY_ID }}
@@ -118,11 +95,36 @@ jobs:
           else
             unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_KEY APPLE_API_ISSUER
           fi
-          args=(--bundles dmg)
-          if [[ -n "$TAURI_UPDATER_CONFIG_PATH" ]]; then
-            args=(--bundles app,dmg --config "$TAURI_UPDATER_CONFIG_PATH")
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            keychain="$RUNNER_TEMP/signing.keychain-db"
+            password="$(openssl rand -hex 24)"
+            security create-keychain -p "$password" "$keychain"
+            security unlock-keychain -p "$password" "$keychain"
+            security list-keychains -d user -s "$keychain"
+            printf '%s' "$APPLE_CERTIFICATE" | base64 -D > "$RUNNER_TEMP/signing.p12"
+            security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+            rm -f "$RUNNER_TEMP/signing.p12"
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain"
+            XIVTC_MAC_SIGNING_IDENTITY="$(security find-identity -v -p codesigning "$keychain" | awk '/Developer ID Application/ { print $2; exit }')"
+            export XIVTC_MAC_SIGNING_IDENTITY
+            : "${XIVTC_MAC_SIGNING_IDENTITY:?Missing Developer ID certificate}"
           fi
-          npm exec --yes --package=@tauri-apps/cli@2 -- tauri build "${args[@]}" -- --locked
+          ../scripts/build-mac-dev.sh --build-only
+          mkdir -p target/release/bundle/{macos,dmg}
+          app=target/release/bundle/macos/XIVTheCalamity.app
+          ditto ../Release/mac-arm64/XIVTheCalamity.app "$app"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            ditto -c -k --keepParent "$app" "$RUNNER_TEMP/submit.zip"
+            xcrun notarytool submit "$RUNNER_TEMP/submit.zip" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait
+            xcrun stapler staple "$app"
+          fi
+          version="$(awk -F'"' '/^version = / {print $2; exit}' Cargo.toml)"
+          dmg="target/release/bundle/dmg/XIVTheCalamity_${version}_aarch64.dmg"
+          hdiutil create -volname XIVTheCalamity -srcfolder target/release/bundle/macos -format UDZO "$dmg"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            codesign --timestamp --sign "$XIVTC_MAC_SIGNING_IDENTITY" "$dmg"
+          fi
+          tar -czf target/release/bundle/macos/XIVTheCalamity.app.tar.gz -C target/release/bundle/macos XIVTheCalamity.app
       - name: Notarize the macOS DMG and verify the ticket
         if: github.ref_type == 'tag'
         working-directory: backend
@@ -176,27 +178,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev
       - *rust_cache
-      - *install_frontend
       - *prepare_updater
       - name: Build Linux AppImage
-        working-directory: backend
-        shell: bash
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: '1'
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          args=(--bundles appimage)
-          if [[ -n "$TAURI_UPDATER_CONFIG_PATH" ]]; then
-            args+=(--config "$TAURI_UPDATER_CONFIG_PATH")
-          fi
-          npm exec --yes --package=@tauri-apps/cli@2 -- tauri build "${args[@]}" -- --locked
+          curl -fsSL --retry 3 https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -o "$RUNNER_TEMP/appimagetool"
+          echo "e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03  $RUNNER_TEMP/appimagetool" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          PATH="$RUNNER_TEMP:$PATH" ./scripts/build-linux.sh --build-only
       - uses: actions/upload-artifact@v4
         with:
           name: appimage
-          path: |
-            backend/target/release/bundle/appimage/*.AppImage
-            backend/target/release/bundle/appimage/*.AppImage.sig
+          path: Release/linux-x64/*.AppImage
           if-no-files-found: error
 
   package-windows:
@@ -207,24 +199,22 @@ jobs:
       - *checkout
       - *setup_node
       - *rust_cache
-      - *install_frontend
       - *prepare_updater
       - name: Build Windows NSIS installer
-        working-directory: backend
         shell: pwsh
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          $buildArgs = @('build', '--bundles', 'nsis')
-          if ($env:TAURI_UPDATER_CONFIG_PATH) {
-            $buildArgs += @('--config', $env:TAURI_UPDATER_CONFIG_PATH)
+          ./scripts/build-windows.ps1 -BuildOnly
+          if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
+            choco install nsis -y --no-progress
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
-          npm.cmd exec --yes --package=@tauri-apps/cli@2 -- tauri @buildArgs -- --locked
+          $version = (cargo metadata --no-deps --manifest-path backend/Cargo.toml --format-version 1 | ConvertFrom-Json).packages[0].version
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" "/DVERSION=$version" backend/windows/installer.nsi
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
           name: nsis
-          path: backend/target/release/bundle/nsis/*.exe*
+          path: Release/win-x64/*-setup.exe
           if-no-files-found: error
 
   publish:
@@ -244,6 +234,31 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: ${{ runner.temp }}/release-artifacts
+      - name: Sign update packages
+        env:
+          SIGNING_KEY: ${{ secrets.XIVTC_SIGNING_PRIVATE_KEY || secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.XIVTC_SIGNING_PRIVATE_KEY_PASSWORD || secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          PUBLIC_KEY: ${{ vars.XIVTC_RUST_UPDATE_PUBKEY }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y minisign
+          umask 077
+          key="$(mktemp)"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "${SIGNING_KEY:?Missing signing key}" | base64 -d > "$key"
+          printf '%s' "$PUBLIC_KEY" | base64 -d > "$RUNNER_TEMP/release.pub"
+          while IFS= read -r -d '' asset; do
+            case "$asset" in
+              *.app.tar.gz) platform=darwin-aarch64 ;;
+              *.AppImage) platform=linux-x86_64 ;;
+              *-setup.exe) platform=windows-x86_64 ;;
+              *) continue ;;
+            esac
+            comment="$(printf 'version:%s\tplatform:%s' "${GITHUB_REF_NAME#v}" "$platform")"
+            printf '%s\n' "$SIGNING_PASSWORD" | minisign -S -s "$key" -m "$asset" -t "$comment" -x "$RUNNER_TEMP/asset.minisig"
+            minisign -V -p "$RUNNER_TEMP/release.pub" -m "$asset" -x "$RUNNER_TEMP/asset.minisig"
+            base64 -w0 "$RUNNER_TEMP/asset.minisig" > "$asset.sig"
+          done < <(find "$RUNNER_TEMP/release-artifacts" -type f -print0)
       - name: Publish GitHub release and update metadata
         env:
           GH_TOKEN: ${{ github.token }}
@@ -294,7 +309,7 @@ jobs:
           | Linux（x64） | `*_amd64.AppImage` | 使用 `chmod +x *.AppImage` 加上執行權限後開啟。 |
           | Windows（x64） | `*_x64-setup.exe` | 執行安裝程式。 |
 
-          更新器會自動下載所需的檔案。macOS 的 `*-mac-arm64.zip` 供舊版啟動器升級，`*.app.tar.gz`、`*.sig` 和通道 JSON 供 Tauri 更新器使用。
+          更新器會自動下載所需的檔案。macOS 的 `*-mac-arm64.zip` 供舊版啟動器升級，`*.app.tar.gz`、`*.sig` 和通道 JSON 供啟動器驗證與安裝更新。
 
           ---
 

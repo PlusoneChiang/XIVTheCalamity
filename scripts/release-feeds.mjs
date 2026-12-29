@@ -10,7 +10,6 @@ const platformSuffixes = {
 };
 const cargoPath = new URL('../backend/Cargo.toml', import.meta.url);
 const lockPath = new URL('../backend/Cargo.lock', import.meta.url);
-const tauriPath = new URL('../backend/tauri.conf.json', import.meta.url);
 const releaseNotesPath = new URL('../RELEASE_NOTES.md', import.meta.url);
 const packageSection = /^\[package\]\s*\r?\n([^[]+)/m;
 const packageVersion = /^(version[ \t]*=[ \t]*")([^"\r\n]+)(")/m;
@@ -33,22 +32,17 @@ function bump(version) {
   validateVersion(version);
   const cargo = readFileSync(cargoPath, 'utf8');
   const lock = readFileSync(lockPath, 'utf8');
-  const tauri = readFileSync(tauriPath, 'utf8');
   if (!packageVersion.test(packageSection.exec(cargo)?.[1] ?? '')) {
     throw new Error('找不到 Cargo.toml 的 [package] 版號。');
   }
-  const config = JSON.parse(tauri);
-  config.version = version;
   const updatedCargo = cargo.replace(packageSection, (section) =>
     section.replace(packageVersion, (_, before, current, after) => `${before}${version}${after}`));
   try {
     writeFileSync(cargoPath, updatedCargo);
     execFileSync('cargo', ['update', '--manifest-path', fileURLToPath(cargoPath), '--workspace'], { stdio: 'inherit' });
-    writeFileSync(tauriPath, `${JSON.stringify(config, null, 2)}\n`);
   } catch (error) {
     writeFileSync(cargoPath, cargo);
     writeFileSync(lockPath, lock);
-    writeFileSync(tauriPath, tauri);
     throw error;
   }
   console.log(`版號已同步為 ${version}，發布標籤為 v${version}。`);
@@ -56,11 +50,10 @@ function bump(version) {
 
 function validate(tag) {
   const version = tag.slice(1);
-  const config = JSON.parse(readFileSync(tauriPath, 'utf8'));
   const cargo = readFileSync(cargoPath, 'utf8');
   const cargoVersion = packageVersion.exec(packageSection.exec(cargo)?.[1] ?? '')?.[2];
-  if (config.version !== version || cargoVersion !== version) {
-    throw new Error(`標籤 ${tag} 必須與 tauri.conf.json 和 Cargo.toml 的版號一致。`);
+  if (cargoVersion !== version) {
+    throw new Error(`標籤 ${tag} 必須與 Cargo.toml 的版號一致。`);
   }
 }
 

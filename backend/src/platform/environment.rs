@@ -19,7 +19,7 @@ use {
 };
 
 #[cfg(target_os = "linux")]
-use super::linux::environment::{install_resources, install_runtime};
+use super::linux::environment as proton;
 #[cfg(target_os = "macos")]
 use super::macos::environment::{
     WineRuntime, configure_initial_registry, ensure_d3dcompiler_link, gstreamer_warmup,
@@ -98,9 +98,9 @@ pub fn initialize(
         let data_dir = super::effective_path(data_dir, config)?;
         check_cancelled(cancelled)?;
         let prefix = data_dir.join("wineprefix");
-        progress(emit, "checking", "progress.checking_wine", 5.0);
         #[cfg(target_os = "macos")]
         {
+            progress(emit, "checking", "progress.checking_wine", 5.0);
             let runtime = WineRuntime::selected(config);
             runtime.check_host()?;
             let wine = data_dir.join("wine");
@@ -170,22 +170,26 @@ pub fn initialize(
         }
         #[cfg(target_os = "linux")]
         {
-            let installed = install_runtime(client, &data_dir, cancelled, emit);
+            progress(emit, "checking", "progress.checking_proton", 5.0);
+            let installed = proton::install_runtime(client, &data_dir, cancelled, emit);
             check_cancelled(cancelled)?;
-            let runtime_changed = installed.context(EnvironmentError {
-                code: "WINE_DOWNLOAD_FAILED",
-                key: "error.wine_download_failed",
-            })?;
-            if runtime_changed
-                || !prefix.join("drive_c").is_dir()
-                || !prefix.join("user.reg").is_file()
-                || !prefix.join("system.reg").is_file()
-            {
-                progress(emit, "init_prefix", "progress.init_wine_prefix", 90.0);
+            let changed = installed.context("GE-Proton 下載或安裝失敗。")?;
+            let needs_boot = changed || !proton::prefix_ready(&prefix);
+            if needs_boot {
+                progress(emit, "init_prefix", "progress.init_proton_prefix", 90.0);
                 initialize_prefix(&data_dir, &prefix, config, cancelled)?;
             }
-            install_resources(&data_dir, &prefix, cancelled)?;
-            completion_key = "progress.environment_ready";
+            progress(emit, "resources", "progress.proton_resources", 96.0);
+            proton::install_resources(&data_dir, &prefix, cancelled)?;
+            check_cancelled(cancelled)?;
+            if needs_boot {
+                proton::mark_prefix(&prefix)?;
+            }
+            completion_key = if needs_boot {
+                "progress.environment_ready"
+            } else {
+                "progress.proton_initialized"
+            };
         }
     }
 
@@ -205,6 +209,16 @@ fn wait_for_wineserver(wine: &Path, prefix: &Path, cancelled: &AtomicBool) -> Re
         cancelled,
         Duration::from_secs(30),
     )
+}
+
+#[cfg(target_os = "linux")]
+pub fn ensure_wine_ready(data_dir: &Path, config: &Value) -> Result<()> {
+    let root = super::effective_path(data_dir, config)?;
+    ensure!(
+        proton::installed(&root) && proton::prefix_ready(&root.join("wineprefix")),
+        "GE-Proton 環境尚未準備完成。"
+    );
+    Ok(())
 }
 
 #[cfg(target_os = "macos")]
