@@ -151,19 +151,12 @@ jobs:
       - name: Remove macOS notarization key
         if: always() && github.ref_type == 'tag'
         run: rm -f -- "$RUNNER_TEMP/xivtc-notary-key.p8"
-      - name: Package macOS updater ZIP for version 2.4.0
-        if: github.ref_type == 'tag'
-        working-directory: backend
-        run: |
-          ditto -c -k --keepParent target/release/bundle/macos/XIVTheCalamity.app \
-            "target/release/bundle/macos/XIVTheCalamity-${GITHUB_REF_NAME#v}-mac-arm64.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: dmg
           path: |
             backend/target/release/bundle/dmg/*.dmg
             backend/target/release/bundle/macos/*.tar.gz*
-            backend/target/release/bundle/macos/*.zip
           if-no-files-found: error
 
   package-linux:
@@ -305,7 +298,7 @@ jobs:
           | Linux（x64） | `*_amd64.AppImage` | 使用 `chmod +x *.AppImage` 加上執行權限後開啟。 |
           | Windows（x64） | `*_x64-setup.exe` | 執行安裝程式。 |
 
-          更新器會自動下載所需的檔案。macOS 的 `*-mac-arm64.zip` 供舊版啟動器升級，`*.app.tar.gz`、`*.sig` 和通道 JSON 供啟動器驗證與安裝更新。
+          更新器會自動下載所需的檔案。`*.app.tar.gz`、`*.sig` 和通道 JSON 供啟動器驗證與安裝更新。
 
           ---
 
