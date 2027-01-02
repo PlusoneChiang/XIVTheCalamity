@@ -9,6 +9,22 @@ use serde_json::Value;
 
 use crate::platform::flag;
 
+pub(in crate::platform) fn gamemode_runner() -> Option<PathBuf> {
+    let path = std::env::var_os("PATH").unwrap_or_else(|| "/usr/bin:/bin".into());
+    find_gamemode_runner(std::env::split_paths(&path))
+}
+
+fn find_gamemode_runner(dirs: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+
+    dirs.filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join("gamemoderun"))
+        .find(|path| {
+            path.metadata()
+                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })
+}
+
 pub(in crate::platform) fn build(
     data_dir: &Path,
     config: &Value,
@@ -42,6 +58,15 @@ pub(in crate::platform) fn build(
 
     let settings = &config["protonGe"];
     let options = settings["launchOptions"].as_str().unwrap_or("%command%");
+    let (base, prefix_args) = if settings["gameModeEnabled"].as_bool() == Some(true)
+        && let Some(runner) = gamemode_runner()
+    {
+        let mut args = vec![base.into_os_string()];
+        args.extend(prefix_args);
+        (runner, args)
+    } else {
+        (base, prefix_args)
+    };
     let (launcher, before, after) = launch_options(base, prefix_args, options);
     let mut command = Command::new(launcher);
     command.args(before).arg(exe).args(args).args(after);
@@ -101,9 +126,6 @@ pub(in crate::platform) fn build(
         "mshtml=;d3d11,dxgi,d3d10core,d3d9=n,b".to_owned()
     };
 
-    if settings["gameModeEnabled"].as_bool().unwrap_or(false) {
-        command.env("LD_PRELOAD", "/usr/lib/libgamemodeauto.so.0");
-    }
     for (field, key) in [
         ("wineAlsaSpacialEnabled", "WINEALSA_SPACIAL"),
         ("useProtonOptiscaler", "PROTON_USE_OPTISCALER"),
@@ -308,6 +330,20 @@ fn tokenize(value: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gamemode_requires_an_executable_runner() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let runner = dir.path().join("gamemoderun");
+        let detect = || find_gamemode_runner(std::iter::once(dir.path().to_owned()));
+        assert_eq!(detect(), None);
+        std::fs::write(&runner, "").unwrap();
+        assert_eq!(detect(), None);
+        std::fs::set_permissions(&runner, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(detect(), Some(runner));
+    }
 
     #[test]
     fn launch_options_keep_wrapper_and_suffix_argument_boundaries() {

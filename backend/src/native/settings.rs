@@ -1694,15 +1694,27 @@ impl Settings {
         });
         ui.column().gap(12).children(|ui| {
             section(ui, label("效能設定", "Performance Settings"));
-            ui.column().w(HALF).gap(4).children(|ui| {
-                fields.toggle(
+            ui.column().w(CONTENT).gap(4).children(|ui| {
+                let title = label("啟用 Feral GameMode", "Enable Feral GameMode");
+                if xivthecalamity::platform::gamemode_available() {
+                    fields.toggle(ui, "gameModeEnabled", title);
+                } else {
+                    ui.checkbox(&mut false, title).disabled(true);
+                    help(ui, label("找不到 gamemoderun，此選項已停用。", "Option disabled because gamemoderun was not found."));
+                }
+                help(
                     ui,
-                    "gameModeEnabled",
-                    label("啟用 GameMode", "Enable GameMode"),
+                    label(
+                        "掌機系統通常內建遊戲模式，無需額外啟用 Feral GameMode。",
+                        "Most handhelds have a built-in gaming mode and don't need Feral GameMode.",
+                    ),
                 );
                 help(
                     ui,
-                    label("Feral GameMode 效能優化", "Feral GameMode optimization"),
+                    label(
+                        "桌面版 Linux 使用者安裝 gamemode 套件後，可啟用此選項，效能可能有所提升。",
+                        "On desktop Linux, install the gamemode package and enable this option to see if it improves game performance.",
+                    ),
                 );
             });
         });

@@ -1,5 +1,16 @@
 pub mod environment;
 
+pub fn gamemode_available() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        linux::proton::gamemode_runner().is_some()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
