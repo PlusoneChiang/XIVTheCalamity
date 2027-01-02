@@ -1,5 +1,19 @@
 # Release Notes
 
+## v3.3.0-beta.2
+
+#### 🇹🇼 zh-TW
+
+- Windows 從啟動器更新時會沿用安裝路徑，只顯示安裝進度，完成後自動重新啟動。手動執行安裝程式仍會顯示完整精靈。
+- Linux 修正鍵盤函式庫衝突，精簡 AppImage，並新增跨 Ubuntu 版本的啟動測試。
+- 主視窗、公告與設定面板及登入卡片統一採用較柔和的雙層漸層高亮。
+
+#### 🇺🇸 English
+
+- Windows updates started from the launcher reuse the installation directory, show only installation progress, and restart the launcher on success. Running the installer manually still opens the full wizard.
+- Fixed a keyboard library conflict on Linux, trimmed the AppImage, and added a launch test across Ubuntu versions.
+- Applied a softer two-layer gradient highlight to the main window, news and settings panel, and sign-in card.
+
 ## v3.3.0-beta.1
 
 #### 🇹🇼 zh-TW
