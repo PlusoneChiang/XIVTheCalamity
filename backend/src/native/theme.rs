@@ -1,7 +1,18 @@
 use cpui::{Bitmap, Color, ColorStop, GradientShape, Rect};
 
-pub(super) const NOTO_SANS_TC: &[u8] =
-    include_bytes!("../../../shared/resources/fonts/NotoSansTC-Regular.ttf");
+pub(super) fn noto_sans_tc() -> &'static [u8] {
+    use std::{io::Read, sync::LazyLock};
+
+    static FONT: LazyLock<Vec<u8>> = LazyLock::new(|| {
+        let compressed = include_bytes!(concat!(env!("OUT_DIR"), "/NotoSansTC.ttf.zlib"));
+        let mut bytes = Vec::new();
+        flate2::read::ZlibDecoder::new(&compressed[..])
+            .read_to_end(&mut bytes)
+            .expect("Invalid bundled Noto Sans TC font");
+        bytes
+    });
+    &FONT
+}
 
 pub(super) const THEME_NAMES: [&str; 4] = ["dark", "light", "winter", "valentine"];
 

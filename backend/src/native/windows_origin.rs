@@ -84,7 +84,7 @@ fn serve(
     } else if method == "GET" && url.as_str() == super::FONT_URL {
         let font = resource_response(
             environment,
-            crate::theme::NOTO_SANS_TC,
+            crate::theme::noto_sans_tc(),
             "Content-Type: font/ttf\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff",
         )?;
         reply(args, &font)

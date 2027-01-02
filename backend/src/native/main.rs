@@ -1438,7 +1438,7 @@ fn main() -> anyhow::Result<()> {
         from: 0.,
     };
     let mut fonts = cpui::FontSet::default();
-    fonts.ui.push(cpui::FontSpec::Bytes(theme::NOTO_SANS_TC));
+    fonts.ui.push(cpui::FontSpec::Bytes(theme::noto_sans_tc()));
     fonts.weights.ui = cpui::FontWeight(500);
     fonts.cjk_language = Some("zh-TW".into());
     cpui::run(

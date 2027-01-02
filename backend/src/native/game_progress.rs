@@ -122,7 +122,7 @@ mod tests {
         let mut fonts = cpui::FontSet::default();
         fonts
             .ui
-            .push(cpui::FontSpec::Bytes(crate::theme::NOTO_SANS_TC));
+            .push(cpui::FontSpec::Bytes(crate::theme::noto_sans_tc()));
         fonts.weights.ui = cpui::FontWeight(500);
         let system = cpui::FontSystem::new(&fonts).unwrap();
         let data = json!({"phase":"downloading","installedPatches":123,"totalPatches":456,

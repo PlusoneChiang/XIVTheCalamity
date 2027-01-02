@@ -46,7 +46,7 @@ pub(super) fn builder<'a>(builder: WebViewBuilder<'a>, html: &'static str) -> We
                 if request.method() == "GET" && *request.uri() == FONT_URL {
                     return Response::builder()
                         .header("Content-Type", "font/ttf")
-                        .body(Cow::Borrowed(crate::theme::NOTO_SANS_TC))
+                        .body(Cow::Borrowed(crate::theme::noto_sans_tc()))
                         .unwrap();
                 }
                 if request.method() != "GET" || *request.uri() != PAGE {
