@@ -83,7 +83,7 @@ pub(super) fn finish(view: &WebView, html: &'static str) -> Result<()> {
         view.load_url(PAGE)?;
     }
     #[cfg(target_os = "linux")]
-    configure_transparency(view);
+    configure_linux_card(view);
     #[cfg(not(target_os = "windows"))]
     let _ = (view, html);
     Ok(())
@@ -141,13 +141,21 @@ pub(super) fn dismiss(view: Option<WebView>) {
 }
 
 #[cfg(target_os = "linux")]
-fn configure_transparency(view: &WebView) {
+fn configure_linux_card(view: &WebView) {
     use gtk::prelude::*;
     use wry::WebViewExtUnix;
     let widget = view.webview();
     if let Some(window) = widget.toplevel() {
         window.set_app_paintable(true);
     }
+    widget.connect_button_press_event(|webview, event| {
+        // Target WebKit's own window. The foreign Wry container only routes
+        // keystrokes while the pointer is over the form.
+        if let Some(child) = webview.window().and_downcast::<gdkx11::X11Window>() {
+            set_card_focus(webview, child.xid(), event.time(), true);
+        }
+        gtk::glib::Propagation::Proceed
+    });
     // Wry realizes even a hidden X11 child during construction. Its WebKit
     // widget can inherit a 24-bit visual, discarding the card's alpha. GTK
     // only accepts a new visual before realization, so reset it before showing.
@@ -156,6 +164,54 @@ fn configure_transparency(view: &WebView) {
     {
         widget.unrealize();
         widget.set_visual(Some(&visual));
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn set_card_focus(
+    widget: &impl gtk::prelude::IsA<gtk::Widget>,
+    target: x11::xlib::Window,
+    time: u32,
+    focused: bool,
+) {
+    use gtk::{gdk, prelude::*};
+    use x11::xlib;
+    let Ok(display) = widget.display().downcast::<gdkx11::X11Display>() else {
+        return;
+    };
+    // SAFETY: the button press identifies a mapped window on this GTK thread's X display.
+    unsafe {
+        xlib::XSetInputFocus(
+            display.xdisplay(),
+            target,
+            xlib::RevertToParent,
+            time.into(),
+        );
+    }
+    if focused {
+        widget.grab_focus();
+    }
+    // The embedded GTK toplevel doesn't receive normal window-manager focus events.
+    if widget.has_focus() != focused {
+        let mut event = gdk::Event::new(gdk::EventType::FocusChange);
+        if let Some(focus) = event.downcast_mut::<gdk::EventFocus>() {
+            focus.as_mut().in_ = focused.into();
+            widget.send_focus_change(&event);
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn focus_parent(view: &WebView, ui: &cpui::Ui<'_>) {
+    use cpui::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use gtk::prelude::*;
+    use wry::WebViewExtUnix;
+    let widget = view.webview();
+    if widget.has_focus()
+        && let Ok(handle) = ui.window_handle()
+        && let RawWindowHandle::Xlib(parent) = handle.as_raw()
+    {
+        set_card_focus(&widget, parent.window, 0, false);
     }
 }
 

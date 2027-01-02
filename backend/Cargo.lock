@@ -5305,7 +5305,7 @@ dependencies = [
 
 [[package]]
 name = "xivthecalamity"
-version = "3.3.1"
+version = "3.3.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -5315,6 +5315,7 @@ dependencies = [
  "dirs 6.0.0",
  "embed-resource",
  "flate2",
+ "gdkx11",
  "getrandom 0.4.3",
  "gtk",
  "libc",
@@ -5336,6 +5337,7 @@ dependencies = [
  "webview2-com",
  "windows 0.62.2",
  "wry",
+ "x11",
  "zip",
 ]
 

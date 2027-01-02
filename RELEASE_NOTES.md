@@ -1,5 +1,15 @@
 # Release Notes
 
+## v3.3.2
+
+#### 🇹🇼 zh-TW
+
+- 修正 Linux 無法直接編輯帳號與密碼的問題。
+
+#### 🇺🇸 English
+
+- Fixed an issue that prevented editing prefilled sign-in fields on Linux.
+
 ## v3.3.1
 
 #### 🇹🇼 zh-TW

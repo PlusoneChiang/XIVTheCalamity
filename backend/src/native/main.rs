@@ -566,6 +566,12 @@ impl App for Launcher {
         if self.view.is_some() {
             origin::pump();
             #[cfg(target_os = "linux")]
+            if ui.input().pressed
+                && let Some(view) = &self.view
+            {
+                origin::focus_parent(view, ui);
+            }
+            #[cfg(target_os = "linux")]
             ui.request_repaint_after(Duration::from_millis(33));
         }
         self.settings.poll();
@@ -953,6 +959,7 @@ impl App for Launcher {
                     if self.page == Page::Settings {
                         self.settings.refresh();
                     }
+                    #[cfg(not(target_os = "linux"))]
                     if self.page == Page::News
                         && let Some(view) = &self.view
                     {

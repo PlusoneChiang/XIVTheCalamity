@@ -1,6 +1,6 @@
 [package]
 name = "xivthecalamity"
-version = "3.3.1"
+version = "3.3.2"
 edition = "2024"
 autobins = false
 license = "GPL-3.0-or-later"
@@ -12,7 +12,7 @@ required-features = ["native"]
 
 [features]
 default = ["native"]
-native = ["dep:cpui", "dep:wry", "dep:rfd", "dep:objc2", "dep:objc2-app-kit", "dep:gtk", "dep:webview2-com", "dep:windows", "dep:getrandom", "dep:ring", "dep:chrono", "dep:minisign-verify", "dep:semver", "dep:tar"]
+native = ["dep:cpui", "dep:wry", "dep:rfd", "dep:objc2", "dep:objc2-app-kit", "dep:gtk", "dep:gdkx11", "dep:x11", "dep:webview2-com", "dep:windows", "dep:getrandom", "dep:ring", "dep:chrono", "dep:minisign-verify", "dep:semver", "dep:tar"]
 
 [dependencies]
 ring = { version = "0.17", optional = true }
@@ -46,6 +46,8 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["NSVisu
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = { version = "0.19", optional = true }
+gdkx11 = { version = "0.19", optional = true }
+x11 = { version = "2", features = ["xlib"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = { version = "0.39.1", optional = true }
