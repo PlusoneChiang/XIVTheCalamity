@@ -29,7 +29,7 @@ pub(crate) fn register(
     login: Vec<u8>,
     headers: &'static str,
 ) -> windows::core::Result<()> {
-    page_response(&environment, &login, headers)?;
+    resource_response(&environment, &login, headers)?;
     let denied = missing_response(&environment)?;
     let handler = WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
         if let Some(args) = args
@@ -80,7 +80,14 @@ fn serve(
     }
     let method = take_pwstr(method);
     if method == "GET" && is_local_page(&url) {
-        reply(args, &page_response(environment, login, headers)?)
+        reply(args, &resource_response(environment, login, headers)?)
+    } else if method == "GET" && url.as_str() == super::FONT_URL {
+        let font = resource_response(
+            environment,
+            crate::theme::NOTO_SANS_TC,
+            "Content-Type: font/ttf\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff",
+        )?;
+        reply(args, &font)
     } else {
         reply(args, denied)
     }
@@ -94,14 +101,14 @@ fn reply(
     unsafe { args.SetResponse(response) }
 }
 
-fn page_response(
+fn resource_response(
     environment: &ICoreWebView2Environment,
-    html: &[u8],
+    bytes: &[u8],
     headers: &str,
 ) -> windows::core::Result<ICoreWebView2WebResourceResponse> {
     // SAFETY: SHCreateMemStream 複製輸入位元組，回應會保留它所需的 COM 參考。
     unsafe {
-        let stream = SHCreateMemStream(Some(html))
+        let stream = SHCreateMemStream(Some(bytes))
             .ok_or_else(|| windows::core::Error::from_hresult(E_OUTOFMEMORY))?;
         environment.CreateWebResourceResponse(
             &stream,

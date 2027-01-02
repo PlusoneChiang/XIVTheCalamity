@@ -216,7 +216,7 @@ impl Benchmark {
                     return;
                 }
                 ui.heading(tr(english, "執行 Benchmark", "Run Benchmark"))
-                    .text_size(18);
+                    .text_size(16);
                 ui.scroll().w_fill().h_fill().children(|ui| {
                     self.form(ui, root, editable);
                 });
@@ -335,7 +335,7 @@ impl Benchmark {
                 "資料夾內須包含 ffxiv-evercold-bench.exe。",
                 "The folder must contain ffxiv-evercold-bench.exe.",
             ))
-            .text_size(11)
+            .text_size(12)
             .text_color(hint);
             let editable = editable && valid;
             ui.text(tr(self.english, "語言", "Language"));
@@ -562,7 +562,7 @@ impl Benchmark {
         }
         ui.row().w_fill().gap(12).items_center().children(|ui| {
             ui.heading(tr(en, "Benchmark 成績", "Benchmark Results"))
-                .text_size(17);
+                .text_size(16);
             if let Some(run) = &self.selected {
                 let mut runs: Vec<_> = history
                     .iter()
@@ -678,7 +678,7 @@ fn result_body(ui: &mut Ui, run: &Value, other: Option<&Value>, en: bool) {
             ui.column().w(cpui::Sizing::FILL).gap(4).children(|ui| {
                 ui.text(labels[i]);
                 let digits = if i == 1 { 2 } else { 0 };
-                ui.heading(format!("{value:.digits$}")).text_size(24);
+                ui.heading(format!("{value:.digits$}")).text_size(16);
                 if i == 0
                     && let Some((zh, en_label)) = run["rank"]
                         .as_u64()
@@ -693,7 +693,7 @@ fn result_body(ui: &mut Ui, run: &Value, other: Option<&Value>, en: bool) {
                         tr(en, "比較", "Ref."),
                         value - base
                     ))
-                    .text_size(11);
+                    .text_size(12);
                 }
             });
         }
@@ -737,7 +737,7 @@ fn result_body(ui: &mut Ui, run: &Value, other: Option<&Value>, en: bool) {
                     let v = max * i as f32 / 4.;
                     p.line((x(0), y(v)), (x(last), y(v)), 1., axis.alpha(0.14));
                     p.text(
-                        Font::ui(11.),
+                        Font::ui(12.),
                         (6., y(v) - 7.),
                         format!("{v:.0}"),
                         axis.alpha(0.8),
@@ -747,7 +747,7 @@ fn result_body(ui: &mut Ui, run: &Value, other: Option<&Value>, en: bool) {
                 for i in 0..=ticks {
                     let n = last * i / ticks;
                     p.text(
-                        Font::ui(11.),
+                        Font::ui(12.),
                         (x(n) - 6., height - 18.),
                         format!("{}", n + 1),
                         axis.alpha(0.8),

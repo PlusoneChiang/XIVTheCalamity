@@ -7,6 +7,7 @@ mod benchmark;
 #[cfg(target_os = "macos")]
 #[path = "../bootstrap.rs"]
 mod bootstrap;
+mod game_progress;
 mod konami;
 mod log;
 mod login;
@@ -15,6 +16,7 @@ mod mac;
 mod news;
 mod notice;
 mod origin;
+mod progress;
 #[cfg(target_os = "macos")]
 mod relaunch;
 mod runtime;
@@ -40,8 +42,17 @@ use xivthecalamity::config;
 
 const RADIUS: f32 = 16.;
 // AppKit uses points, while Windows and Linux use 96 logical pixels per inch.
-const TITLE_FONT: Font = Font::ui(if cfg!(target_os = "macos") { 12. } else { 16. }).bold();
-const TITLE_Y: f32 = 21. - TITLE_FONT.size * 0.6;
+const TITLE_FONT: Font = Font::ui(14.);
+const APP_TITLE: &str = concat!("XIVTheCalamity v", env!("CARGO_PKG_VERSION"));
+
+// Noto Sans TC at 14px: center the visible strokes in the 30px capsule.
+// The descenders in the app name and "Settings" extend below the baseline.
+fn title_y(label: &str) -> f32 {
+    match label {
+        APP_TITLE | "Settings" => 9.5,
+        _ => 11.,
+    }
+}
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
     News,
@@ -101,7 +112,7 @@ struct Launcher {
     auto_prepare: bool,
     game_update_failed: bool,
     wine_update_failed: bool,
-    wine_completion: Option<(&'static str, Instant)>,
+    progress_completion: Option<(progress::Completion, Instant)>,
     settings: settings::Settings,
     root: std::path::PathBuf,
     login: login::Login,
@@ -115,7 +126,7 @@ struct Launcher {
     view: Option<WebView>,
     ready: Rc<Cell<bool>>,
     visible: bool,
-    error: Option<String>,
+    error: Option<(&'static str, &'static str)>,
     job: Option<Job>,
     status: String,
     closing: bool,
@@ -199,7 +210,7 @@ impl Launcher {
         }
         self.auto_prepare = false;
         if matches!(action, Action::Prepare | Action::Wine | Action::Dalamud) {
-            self.wine_completion = None;
+            self.progress_completion = None;
         }
         let testing = matches!(action, Action::Test);
         if self.game_path.is_empty() && testing {
@@ -349,7 +360,7 @@ impl Launcher {
                                 p.text(font, ((80. - p.measure(font, "✓")) / 2., 10.), "✓", white);
                             });
                             ui.heading(tr("登入成功！", "Login Successful!"))
-                                .text_size(24)
+                                .text_size(16)
                                 .text_color(Color::hex(0x10b981));
                             let remaining = info.expires.saturating_duration_since(Instant::now());
                             let elapsed = login::SESSION_TTL.saturating_sub(remaining).as_secs();
@@ -382,8 +393,12 @@ impl Launcher {
                             if !remaining.is_zero() {
                                 ui.request_repaint_after(Duration::from_secs(1));
                             }
-                            if let Some(warning) = &info.storage_warning {
-                                ui.text(warning).w(268);
+                            if info.storage_warning {
+                                ui.text(tr(
+                                    "登入成功，無法儲存帳號偏好。",
+                                    "Signed in, but could not save account preferences.",
+                                ))
+                                .w(268);
                             }
                             let updating = stage.is_some_and(Stage::is_update)
                                 || self.settings.wine_pending
@@ -466,7 +481,9 @@ impl Launcher {
         if let Some(view) = &self.view {
             view.evaluate_script(&format!(
                 "document.documentElement.lang='{}';document.documentElement.dataset.theme='{}';document.body.classList.toggle('light',{})",
-                if self.english{"en"}else{"zh-TW"},theme::THEME_NAMES[self.theme],self.theme == 1
+                if self.english { "en" } else { "zh-TW" },
+                theme::THEME_NAMES[self.theme],
+                self.theme == 1
             ))?;
         }
         Ok(())
@@ -474,7 +491,17 @@ impl Launcher {
     fn load(&mut self, ui: &Ui<'_>) -> anyhow::Result<()> {
         origin::init(ui)?;
         let ready = self.ready.clone();
-        let builder = WebViewBuilder::new()
+        #[cfg(windows)]
+        let mut context = {
+            let local = dirs::data_local_dir()
+                .ok_or_else(|| anyhow::anyhow!("LOCALAPPDATA unavailable"))?;
+            wry::WebContext::new(Some(local.join("XIVTheCalamity").join("WebView2")))
+        };
+        #[cfg(windows)]
+        let builder = WebViewBuilder::new_with_web_context(&mut context);
+        #[cfg(not(windows))]
+        let builder = WebViewBuilder::new();
+        let builder = builder
             .with_bounds(card_bounds(self.card_compact))
             .with_visible(false)
             .with_focused(false)
@@ -594,13 +621,11 @@ impl App for Launcher {
                 Err(message) => {
                     if let Some(view) = &self.view
                         && view
-                            .evaluate_script(&format!(
-                                "loginError({})",
-                                serde_json::Value::String(message)
-                            ))
+                            .evaluate_script(&format!("loginError({message})"))
                             .is_err()
                     {
-                        self.error = Some("登入失敗，請重新載入".into());
+                        self.error =
+                            Some(("登入失敗，請重新載入", "Sign-in failed. Please reload."));
                         self.view = None;
                         self.visible = false;
                     }
@@ -632,9 +657,12 @@ impl App for Launcher {
                 if let Err(e) = self.load(ui) {
                     eprintln!("WebView: {e}");
                     self.error = Some(if cfg!(target_os = "linux") {
-                        "登入卡片需要 X11 與 WebKitGTK".into()
+                        (
+                            "登入卡片需要 X11 與 WebKitGTK",
+                            "Sign-in requires X11 and WebKitGTK.",
+                        )
                     } else {
-                        "無法載入登入卡片".into()
+                        ("無法載入登入卡片", "Could not load the sign-in form.")
                     })
                 }
             } else if self.ready.get() {
@@ -652,12 +680,12 @@ impl App for Launcher {
                     }
                     Err(e) => {
                         eprintln!("WebView: {e}");
-                        self.error = Some("無法載入登入卡片".into())
+                        self.error = Some(("無法載入登入卡片", "Could not load the sign-in form."))
                     }
                 }
             }
             if elapsed.as_secs() > 12 && !self.visible {
-                self.error = Some("登入卡片載入逾時".into())
+                self.error = Some(("登入卡片載入逾時", "Sign-in form timed out."))
             }
             ui.request_repaint_after(Duration::from_millis(30));
         }
@@ -701,6 +729,10 @@ impl App for Launcher {
                 self.status = match result {
                     Ok(Outcome::DalamudReady) => {
                         self.dalamud_check.complete();
+                        if matches!(&stage, Stage::Dalamud(data) if data["isComplete"] == true) {
+                            self.progress_completion =
+                                Some((progress::Completion::Dalamud, Instant::now()));
+                        }
                         String::new()
                     }
                     Ok(Outcome::Prepared {
@@ -714,7 +746,12 @@ impl App for Launcher {
                         if self.dalamud_pending() {
                             ui.request_repaint();
                         }
-                        self.wine_completion = completion;
+                        let done = if game_updated {
+                            Some(progress::Completion::Game)
+                        } else {
+                            completion.map(progress::Completion::Environment)
+                        };
+                        self.progress_completion = done.map(|kind| (kind, Instant::now()));
                         String::new()
                     }
                     Ok(Outcome::Exited(code)) => {
@@ -759,14 +796,22 @@ impl App for Launcher {
             return;
         }
         if self
-            .wine_completion
-            .is_some_and(|(_, at)| at.elapsed() >= Duration::from_secs(2))
-        {
-            self.wine_completion = None;
-        }
-        let active = self.wine_completion.is_some()
+            .progress_completion
+            .is_some_and(|(kind, at)| at.elapsed() >= kind.duration())
             || self.updater.busy()
-            || stage.as_ref().is_some_and(Stage::is_update);
+        {
+            self.progress_completion = None;
+        }
+        let english = self.english;
+        let title = progress::title(
+            stage.as_ref(),
+            self.updater.progress(english),
+            self.updater.checking(),
+            self.progress_completion.map(|(kind, _)| kind),
+            english,
+        );
+        let active = title.is_some();
+        let (label, pct) = title.unwrap_or_else(|| (APP_TITLE.into(), 0.));
         let t = self.transition.elapsed().as_secs_f32();
         let expand = expansion(self.from, self.opening, t);
         if active != self.opening {
@@ -781,46 +826,7 @@ impl App for Launcher {
         } else if self.job.is_some() {
             ui.request_repaint_after(Duration::from_millis(500));
         }
-        let english = self.english;
         let tr = |zh: &'static str, en: &'static str| if english { en } else { zh };
-        let phase = |name| match name {
-            "正在準備遊戲環境" => tr("正在初始化環境...", "Initializing environment..."),
-            "等待遊戲結束後切換 Wine..." => tr(
-                name,
-                "Waiting for the game to exit before switching Wine...",
-            ),
-            "正在更新遊戲" => tr("遊戲更新中", "Updating Game"),
-            "正在更新 Dalamud" => tr("檢查 Dalamud 更新...", "Checking Dalamud updates..."),
-            _ => name,
-        };
-        let (label, pct) = if let Some((key, _)) = self.wine_completion
-            && !self.updater.busy()
-        {
-            (wine_progress::message(key, english).to_owned(), 1.)
-        } else {
-            match stage {
-                _ if self.updater.checking() && !stage.as_ref().is_some_and(Stage::is_update) => (
-                    tr("檢查應用程式更新...", "Checking for app updates...").to_owned(),
-                    0.,
-                ),
-                _ if self.updater.busy() => {
-                    let p = self.updater.progress();
-                    (
-                        format!("{} {p}%", tr("下載更新中", "Downloading update")),
-                        p as f32 / 100.,
-                    )
-                }
-                Some(Stage::Wine(ref data)) => wine_progress::label(data, english),
-                Some(Stage::Preparing(name, Some(pct))) => {
-                    (format!("{}   {:.0}%", phase(name), pct * 100.), pct)
-                }
-                Some(Stage::Preparing(name, None)) => (phase(name).to_owned(), 0.),
-                _ => (
-                    concat!("XIVTheCalamity · ", env!("CARGO_PKG_VERSION")).into(),
-                    0.,
-                ),
-            }
-        };
         let ink = Color::hex(if self.theme == 1 { 0x1a1a2e } else { 0xffffff });
         let mut testing = self.job.as_ref().is_some_and(|job| job.test_launch);
         ui.stack()
@@ -846,6 +852,7 @@ impl App for Launcher {
                 }
                 ui.canvas(Sizing::FILL, Sizing::FILL).paint(|p| {
                     card_surfaces(p, self.theme);
+                    window_highlight(p);
                 });
                 let menu_label = if self.page == Page::News {
                     tr("設定", "Settings")
@@ -867,24 +874,34 @@ impl App for Launcher {
                     if self.card_hidden && self.subscription.is_none() {
                         self.masked_form(p, ink);
                     } else if !self.visible && self.subscription.is_none() {
+                        let font = Font::ui(14.);
+                        let message = self
+                            .error
+                            .map(|(zh, en)| tr(zh, en))
+                            .unwrap_or(tr("正在載入登入卡片…", "Loading sign-in form…"));
                         p.text(
-                            Font::ui(15.),
-                            (621., 330.),
-                            self.error
-                                .as_deref()
-                                .unwrap_or(tr("正在載入登入卡片…", "Loading sign-in form…")),
+                            font,
+                            (730. - p.measure(font, message) / 2., 330.),
+                            message,
                             ink,
                         );
                     }
 
-                    let font = TITLE_FONT;
-                    let label = if matches!(stage, Some(Stage::Wine(_)))
-                        && p.measure(font, &label) > 658.
-                    {
-                        wine_progress::shorten(&label, |s| p.measure(font, s) <= 658.)
-                    } else {
-                        label
-                    };
+                    let mut font = TITLE_FONT;
+                    let mut label = label;
+                    if p.measure(font, &label) > 658. {
+                        match stage {
+                            Some(Stage::Wine(_)) => {
+                                label =
+                                    wine_progress::shorten(&label, |s| p.measure(font, s) <= 658.);
+                            }
+                            Some(Stage::GameUpdate(_) | Stage::Dalamud(_)) => {
+                                font = Font::ui(12.);
+                                label = game_progress::fit(&label, |s| p.measure(font, s) <= 658.);
+                            }
+                            _ => {}
+                        }
+                    }
                     let text_width = p.measure(font, &label);
                     let width = (176. + 506. * expand).max(text_width + 24.).min(682.);
                     let x = (910. - width) / 2.;
@@ -914,20 +931,16 @@ impl App for Launcher {
                         );
                     }
                     let left = 455. - text_width / 2.;
+                    let y = title_y(&label) + (TITLE_FONT.size - font.size) * 0.7;
                     if expand > 0. {
                         p.text(
                             font,
-                            (left, TITLE_Y + 1.),
+                            (left, y + 1.),
                             &label,
                             Color::hex(0).alpha(0.5 * expand),
                         );
                     }
-                    p.text(
-                        font,
-                        (left, TITLE_Y),
-                        label,
-                        ink.alpha(0.92 + 0.08 * expand),
-                    );
+                    p.text(font, (left, y), label, ink.alpha(0.92 + 0.08 * expand));
                 });
                 title_bar(ui, ink, cfg!(target_os = "macos"));
                 self.session_card(ui, stage.as_ref(), ink);
@@ -1121,6 +1134,30 @@ fn soft_shadow(p: &mut cpui::Painter, bounds: Rect, radius: f32, spread: f32) {
     }
 }
 
+fn window_highlight(p: &mut cpui::Painter) {
+    let bounds = Rect::new(0., 0., 910., 682.);
+    let white = Color::hex(0xffffff);
+    // A narrow reflection over a faint inner glow, lit from the upper left.
+    for (inset, intensity) in [(3., 0.08), (1., 0.58)] {
+        let mut rim = cpui::Path::new();
+        rim.rounded_rect(bounds, RADIUS).rounded_rect(
+            Rect::new(inset, inset, 910. - 2. * inset, 682. - 2. * inset),
+            RADIUS - inset,
+        );
+        p.fill_path_gradient(
+            &rim,
+            cpui::FillRule::EvenOdd,
+            GradientShape::Linear(155.),
+            &[
+                ColorStop::new(white.alpha(intensity), 0.),
+                ColorStop::new(white.alpha(intensity * 0.55), 0.5),
+                ColorStop::new(white.alpha(intensity * 0.26), 1.),
+            ],
+            bounds,
+        );
+    }
+}
+
 fn card_surfaces(p: &mut cpui::Painter, theme: usize) {
     let left = Rect::new(10., 42., 540., 630.);
     let right = Rect::new(560., 42., 340., 630.);
@@ -1171,7 +1208,7 @@ fn menu_button(ui: &mut Ui, x: f32, width: f32, label: &str, ink: Color, busy: b
                 font,
                 (
                     x + shift + (width - p.measure(font, label)) / 2.,
-                    TITLE_Y + shift,
+                    title_y(label) + shift,
                 ),
                 label,
                 ink.alpha(if busy { 0.4 } else { 0.95 }),
@@ -1221,11 +1258,20 @@ fn title_bar(ui: &mut Ui<'_>, ink: Color, mac: bool) {
         .pointer()
         .is_some_and(|(x, y)| (12.0..81.).contains(&x) && (9.0..33.).contains(&y));
     ui.row().pl(if mac { 81 } else { 106 }).children(|ui| {
-        ui.row()
+        // Container::drag_window also maximizes on double-click, even for fixed windows.
+        let (_, handle) = ui
+            .row()
             .w(if mac { 720 } else { 696 })
             .h(42)
-            .drag_window()
-            .children(|_| {});
+            .children_with_response(|_| {});
+        if handle.pressed() {
+            ui.drag_window();
+        }
+        if handle.secondary_clicked()
+            && let Some((x, y)) = ui.pointer()
+        {
+            ui.show_window_menu(x, y);
+        }
     });
     let order = if mac { [0, 1, 2] } else { [1, 2, 0] };
     let controls = ui.row().pl(left).pt(top).gap(gap).children(|ui| {
@@ -1265,7 +1311,7 @@ fn title_bar(ui: &mut Ui<'_>, ink: Color, mac: bool) {
                 let y = top as f32 + height as f32 / 2. + shift;
                 let (half, radius) = if mac { (7., 7.) } else { (15., 8.) };
                 let bounds = Rect::new(x - half, y - half, 2. * half, 2. * half);
-                let fill = if mac {
+                let fill = if mac || i == 0 {
                     Color::hex([0xff5f57, 0xffbd2e, 0x8e8e93][i])
                 } else {
                     ink.alpha(0.1)
@@ -1369,7 +1415,7 @@ fn main() -> anyhow::Result<()> {
         game_update_failed: false,
         wine_update_failed: false,
         previous_game: None,
-        wine_completion: None,
+        progress_completion: None,
         benchmark: Default::default(),
         updater,
         debug: config["launcher"]["developmentMode"] == true,
@@ -1391,9 +1437,16 @@ fn main() -> anyhow::Result<()> {
         opening: false,
         from: 0.,
     };
+    let mut fonts = cpui::FontSet::default();
+    fonts.ui.push(cpui::FontSpec::Bytes(theme::NOTO_SANS_TC));
+    fonts.weights.ui = cpui::FontWeight(500);
+    fonts.cjk_language = Some("zh-TW".into());
     cpui::run(
         Options::new("XIVTheCalamity")
+            .fonts(fonts)
             .size(910, 682)
+            .min_size(910, 682)
+            .max_size(910, 682)
             .theme(palette(theme))
             .decorations(false)
             .resizable(false)
@@ -1420,6 +1473,33 @@ fn session_time_uses_original_units() {
     assert_eq!(countdown(90061, false), "1 天 1 小時 1 分 1 秒");
     assert_eq!(countdown(3603, true), "1 hours 3 sec");
     assert_eq!(countdown(0, false), "0 秒");
+}
+
+#[test]
+fn window_highlight_follows_the_rounded_edge() {
+    struct Frame(usize);
+    impl App for Frame {
+        fn ui(&mut self, ui: &mut Ui) {
+            ui.canvas(910., 682.).paint(|p| {
+                background(p, self.0);
+                window_highlight(p);
+            });
+        }
+    }
+    for theme in 0..theme::THEME_NAMES.len() {
+        let mut ctx = cpui::Context::new(palette(theme));
+        for scale in [1, 2] {
+            let mut target = cpui::Offscreen::new_transparent(910., 682., scale as f32).unwrap();
+            ctx.frame(&mut target, &mut Frame(theme));
+            let image = target.snapshot();
+            let alpha = |x: usize, y: usize| image.pixels[(y * 910 * scale + x) * scale] >> 24;
+            assert!(alpha(455, 0) > alpha(455, 681));
+            assert!(alpha(0, 341) > alpha(909, 341));
+            assert!(alpha(455, 681) > alpha(455, 341));
+            assert!(alpha(455, 1) > alpha(455, 4));
+            assert_eq!(alpha(0, 0), alpha(455, 341));
+        }
+    }
 }
 
 #[test]
@@ -1488,21 +1568,50 @@ fn menu_moves_without_changing_its_hit_area() {
     assert_eq!(first_opaque(&target), rest - 101);
 }
 
+#[cfg(test)]
+struct TestTitleBar(bool);
+
+#[cfg(test)]
+impl App for TestTitleBar {
+    fn ui(&mut self, ui: &mut Ui) {
+        ui.stack()
+            .fill()
+            .children(|ui| title_bar(ui, Color::hex(0xffffff), self.0));
+    }
+}
+
+#[test]
+fn title_bar_drags_without_maximizing_on_double_click() {
+    for mac in [false, true] {
+        let mut ctx = cpui::Context::new(palette(0));
+        let mut target = cpui::Offscreen::new_transparent(910., 42., 1.).unwrap();
+        let mut bar = TestTitleBar(mac);
+        ctx.frame(&mut target, &mut bar);
+        ctx.input.pointer = Some((455., 21.));
+        for _ in 0..2 {
+            ctx.input.pressed = true;
+            ctx.input.down = true;
+            assert!(!ctx.frame(&mut target, &mut bar).title_bar_double_click);
+            ctx.input.released = true;
+            ctx.input.down = false;
+            assert!(!ctx.frame(&mut target, &mut bar).title_bar_double_click);
+        }
+        ctx.input.pointer = Some((200., 21.));
+        ctx.input.pressed = true;
+        ctx.input.down = true;
+        assert!(!ctx.frame(&mut target, &mut bar).drag_window);
+        ctx.input.pointer = Some((230., 21.));
+        assert!(ctx.frame(&mut target, &mut bar).drag_window);
+    }
+}
+
 #[test]
 fn window_controls_float_on_both_layouts_except_disabled_maximize() {
-    struct Bar(bool);
-    impl App for Bar {
-        fn ui(&mut self, ui: &mut Ui) {
-            ui.stack()
-                .fill()
-                .children(|ui| title_bar(ui, Color::hex(0xffffff), self.0));
-        }
-    }
     for (mac, centers) in [(true, [23, 46, 69]), (false, [885, 817, 851])] {
         for (index, x) in centers.into_iter().enumerate() {
             let mut ctx = cpui::Context::new(palette(0));
             let mut target = cpui::Offscreen::new_transparent(910., 42., 1.).unwrap();
-            let mut app = Bar(mac);
+            let mut app = TestTitleBar(mac);
             let top = |surface: &cpui::Offscreen| {
                 let image = surface.snapshot();
                 (0..42)
@@ -1519,6 +1628,12 @@ fn window_controls_float_on_both_layouts_except_disabled_maximize() {
             ctx.input.down = true;
             ctx.frame(&mut target, &mut app);
             assert_eq!(top(&target), rest + movement);
+            ctx.input.down = false;
+            ctx.input.released = true;
+            let output = ctx.frame(&mut target, &mut app);
+            assert_eq!(output.request_close, index == 0);
+            assert_eq!(output.minimize_window, index == 1);
+            assert!(!output.drag_window);
         }
     }
 }

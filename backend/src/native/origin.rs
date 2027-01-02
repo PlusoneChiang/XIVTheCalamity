@@ -3,7 +3,7 @@ use wry::{WebView, WebViewBuilder};
 
 pub(super) const CSP: &str = concat!(
     "default-src 'none'; script-src 'unsafe-inline' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; ",
-    "style-src 'unsafe-inline'; frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; ",
+    "style-src 'unsafe-inline'; font-src 'self'; frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; ",
     "connect-src https://www.google.com/recaptcha/; img-src data: https://www.gstatic.com; form-action 'none'; base-uri 'none'"
 );
 
@@ -15,6 +15,21 @@ mod windows;
 pub(super) const PAGE: &str = "https://xivthecalamity.ffxiv.com.tw/login.html";
 #[cfg(not(target_os = "windows"))]
 pub(super) const PAGE: &str = "xivtc://xivthecalamity.ffxiv.com.tw/login.html";
+
+#[cfg(target_os = "windows")]
+const FONT_URL: &str = "https://xivthecalamity.ffxiv.com.tw/NotoSansTC-Regular.ttf";
+#[cfg(not(target_os = "windows"))]
+const FONT_URL: &str = "xivtc://xivthecalamity.ffxiv.com.tw/NotoSansTC-Regular.ttf";
+
+#[test]
+fn login_font_resolves_to_packaged_resource() {
+    let html = include_str!("card.html");
+    let (_, src) = html.split_once("src: url('").unwrap();
+    let (path, _) = src.split_once("')").unwrap();
+    let page = reqwest::Url::parse(PAGE).unwrap();
+    assert_eq!(page.join(path).unwrap().as_str(), FONT_URL);
+    assert!(CSP.contains("font-src 'self'"));
+}
 
 pub(super) fn builder<'a>(builder: WebViewBuilder<'a>, html: &'static str) -> WebViewBuilder<'a> {
     #[cfg(target_os = "windows")]
@@ -28,6 +43,12 @@ pub(super) fn builder<'a>(builder: WebViewBuilder<'a>, html: &'static str) -> We
         use wry::http::Response;
         builder
             .with_custom_protocol("xivtc".into(), move |_, request| {
+                if request.method() == "GET" && *request.uri() == FONT_URL {
+                    return Response::builder()
+                        .header("Content-Type", "font/ttf")
+                        .body(Cow::Borrowed(crate::theme::NOTO_SANS_TC))
+                        .unwrap();
+                }
                 if request.method() != "GET" || *request.uri() != PAGE {
                     return Response::builder()
                         .status(403)

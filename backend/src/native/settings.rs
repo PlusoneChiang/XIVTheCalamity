@@ -13,7 +13,7 @@ use xivthecalamity::config;
 fn section(ui: &mut Ui<'_>, title: &str) {
     let ink = ui.theme().foreground;
     ui.canvas(CONTENT, 22.).paint(|p| {
-        p.text(Font::ui(12.).bold(), (0., 2.), title, ink.alpha(0.85));
+        p.text(Font::ui(14.).bold(), (0., 2.), title, ink.alpha(0.85));
         p.line((0., 21.), (CONTENT, 21.), 1., ink.alpha(0.15));
     });
 }
@@ -323,9 +323,9 @@ impl Settings {
                         p.rounded(Rect::new((w - 32.) / 2., 33., 32., 3.), 1.5, accent);
                     }
                     let font = if selected {
-                        Font::ui(13.).bold()
+                        Font::ui(14.).bold()
                     } else {
-                        Font::ui(13.)
+                        Font::ui(14.)
                     };
                     let color = if selected {
                         accent
@@ -469,7 +469,7 @@ impl Settings {
                     .children(|ui| {
                         ui.column().w(Sizing::FILL).children(|ui| {
                             if let Some(message) = &self.message {
-                                ui.text(message).text_size(10).line_clamp(2);
+                                ui.text(message).text_size(12).line_clamp(2);
                             }
                         });
                         if ui
@@ -680,7 +680,7 @@ fn translate(english: bool) -> Label {
 
 fn help(ui: &mut Ui<'_>, text: &str) {
     let ink = ui.theme().foreground;
-    ui.text(text).text_size(10).text_color(ink.alpha(0.6));
+    ui.text(text).text_size(12).text_color(ink.alpha(0.6));
 }
 
 fn two_columns(ui: &mut Ui<'_>, left: impl FnOnce(&mut Ui<'_>), right: impl FnOnce(&mut Ui<'_>)) {
@@ -1048,7 +1048,7 @@ impl Settings {
                                 }
                                 for account in account_list.iter().filter(|entry| entry["profile"] == name) {
                                     if let Some(email) = account["email"].as_str() {
-                                        ui.text(email).text_size(10)
+                                        ui.text(email).text_size(12)
                                             .text_color(if Some(email) == current_email {Color::hex(0x3cab72)} else {ink.alpha(0.72)});
                                     }
                                 }
@@ -1243,14 +1243,14 @@ impl Settings {
                 });
                 ui.image(icon).size(64, 64);
                 ui.text("XIVTheCalamity")
-                    .text_size(22)
+                    .text_size(16)
                     .text_color(Color::hex(0x3498db));
             });
         ui.column().gap(12).children(|ui| {
             section(ui, label("應用程式資訊", "Application Information"));
             ui.column().gap(4).children(|ui| {
                 help(ui, label("版本", "Version"));
-                ui.text(env!("CARGO_PKG_VERSION")).text_size(13);
+                ui.text(env!("CARGO_PKG_VERSION")).text_size(14);
             });
         });
         ui.column().gap(8).children(|ui| {

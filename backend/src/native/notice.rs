@@ -58,7 +58,6 @@ impl Notice<'_> {
         palette.spacing = 8.;
         palette.control_height = 34.;
         palette.radius = 8.;
-        palette.font_size = 13.;
         let mut choice = None;
         ui.with_theme(palette, |ui| {
             ui.dialog(key).children(|ui| {
@@ -76,7 +75,7 @@ impl Notice<'_> {
                             ui.row().gap(10).items_center().children(|ui| {
                                 ui.canvas(28., 28.).paint(|p| {
                                     p.circle((14., 14.), 13., 1.5, accent);
-                                    let font = Font::ui(17.).bold();
+                                    let font = Font::ui(16.).bold();
                                     p.text(
                                         font,
                                         ((28. - p.measure(font, symbol)) / 2., 3.),
@@ -84,7 +83,7 @@ impl Notice<'_> {
                                         accent,
                                     );
                                 });
-                                ui.heading(self.title).text_size(18).font_semibold().w(332);
+                                ui.heading(self.title).text_size(16).font_semibold().w(332);
                             });
                             ui.text(self.message)
                                 .w_fill()

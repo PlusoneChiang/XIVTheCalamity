@@ -1,5 +1,8 @@
 use cpui::{Bitmap, Color, ColorStop, GradientShape, Rect};
 
+pub(super) const NOTO_SANS_TC: &[u8] =
+    include_bytes!("../../../shared/resources/fonts/NotoSansTC-Regular.ttf");
+
 pub(super) const THEME_NAMES: [&str; 4] = ["dark", "light", "winter", "valentine"];
 
 pub(super) fn theme_index(name: &str) -> usize {
@@ -41,8 +44,10 @@ pub(super) fn palette(theme: usize) -> cpui::Theme {
     } else {
         cpui::Theme::dark()
     };
-    palette.font_size = 12.;
-    palette.font_size_sm = 11.;
+    palette.font_size = 14.;
+    palette.font_size_sm = 12.;
+    palette.font_size_heading = 16.;
+    palette.font_size_title = 16.;
     palette.control_height = 29.;
     palette.radius = 6.;
     palette.foreground = Color::hex(if theme == 1 { 0x1a1a2e } else { 0xffffff });

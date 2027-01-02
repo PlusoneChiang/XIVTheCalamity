@@ -5,7 +5,27 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>登入遊戲</title>
 <style>
+@font-face {
+    font-family: 'Noto Sans TC';
+    src: url('./NotoSansTC-Regular.ttf') format('truetype');
+    font-weight: 400;
+    font-display: swap;
+}
 .grecaptcha-badge { visibility: hidden !important; }
+:root {
+    --font-small: 12px;
+    --font-normal: 14px;
+    --font-large: 16px;
+}
+
+body {
+    padding: 25px;
+    color: #fff;
+    font-size: var(--font-normal);
+    font-family: 'Noto Sans TC', sans-serif;
+}
+input, button { font: inherit; }
+
 /* Form Styles */
 .form {
     display: flex;
@@ -21,8 +41,8 @@
 }
 
 .form-group label {
-    font-size: 0.9rem;
-    font-weight: 500;
+    font-size: var(--font-normal);
+    line-height: 17px;
     color: rgba(255, 255, 255, 0.9);
 }
 
@@ -30,7 +50,8 @@
 .form-group input[type="password"],
 .form-group input[type="text"] {
     padding: 0.75rem 1rem;
-    font-size: 1rem;
+    line-height: 18px;
+    font-size: var(--font-normal);
     border: 1px solid rgba(255, 255, 255, 0.2);
     border-radius: 8px;
     background: rgba(255, 255, 255, 0.1);
@@ -125,7 +146,7 @@
     border: none;
     border-radius: 4px;
     padding: 0.25rem 0.5rem;
-    font-size: 0.75rem;
+    font-size: var(--font-small);
     cursor: pointer;
     transition: opacity 0.2s ease;
 }
@@ -138,7 +159,7 @@
     padding: 1rem;
     text-align: center;
     color: rgba(255, 255, 255, 0.5);
-    font-size: 0.9rem;
+    font-size: var(--font-normal);
 }
 
 /* OTP Timer */
@@ -180,7 +201,7 @@
 }
 
 .timer-text {
-    font-size: 11px;
+    font-size: var(--font-small);
     font-weight: bold;
     fill: #ffffff;
     text-anchor: middle;
@@ -202,7 +223,7 @@
 }
 
 .otp-secret-group .help-text {
-    font-size: 0.8rem;
+    font-size: var(--font-small);
     color: rgba(255, 255, 255, 0.6);
     margin-top: 0.25rem;
 }
@@ -225,7 +246,7 @@
     top: 50%;
     transform: translateY(-50%);
     padding: 0.5rem 1rem;
-    font-size: 0.875rem;
+    font-size: var(--font-normal);
     font-weight: 600;
     border: 1px solid rgba(255, 255, 255, 0.2);
     border-radius: 6px;
@@ -261,12 +282,16 @@
 /* Error Message */
 .error-message {
     display: none;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+    max-height: 6rem;
+    overflow-y: auto;
     padding: 0.75rem;
     background: rgba(239, 68, 68, 0.2);
     border: 1px solid rgba(239, 68, 68, 0.4);
     border-radius: 8px;
     color: #fca5a5;
-    font-size: 0.9rem;
+    font-size: var(--font-normal);
 }
 
 .error-message.show {
@@ -276,8 +301,9 @@
 /* Buttons */
 .btn {
     padding: 0.875rem 1.5rem;
-    font-size: 1rem;
-    font-weight: 600;
+    font-size: var(--font-large);
+    line-height: 18px;
+    font-weight: 700;
     border: none;
     border-radius: 8px;
     cursor: pointer;
@@ -306,7 +332,7 @@
 }
 
 .loading-text {
-    font-size: 1.1rem;
+    font-size: var(--font-large);
     color: rgba(255, 255, 255, 0.8);
 }
 
@@ -381,7 +407,6 @@ html[data-theme="light"] .dropdown-item:hover {
 
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
-body { padding: 25px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; color: #fff; }
 [hidden] { display: none !important; }
 input { min-width: 0; }
 .checkbox-group label { display: flex; }
@@ -508,6 +533,33 @@ html[data-theme="valentine"] :is(.form-group label, .input-addon-btn, .dropdown-
 </div>
 <script id="localization">
 const translate = (zh,en) => document.documentElement.lang.startsWith('en') ? en : zh;
+const errorMessages = {
+  VALIDATION_FAILED: ['缺少登入所需欄位。', 'Fill in all required sign-in fields.'],
+  INVALID_EMAIL: ['請輸入有效的電子郵件地址。', 'Enter a valid email address.'],
+  AUTH_INVALID_OTP: ['OTP 必須為六位數字。', 'Enter a six-digit OTP.'],
+  AUTH_TIMEOUT: ['驗證伺服器回應逾時，請稍後再試。', 'The authentication server timed out. Try again later.'],
+  NETWORK_ERROR: ['無法連線到驗證伺服器，請檢查網路連線。', 'Cannot reach the authentication server. Check your network connection.'],
+  AUTH_RATE_LIMITED: ['登入請求過於頻繁，請稍後再試。', 'Too many sign-in attempts. Try again later.'],
+  AUTH_UNAVAILABLE: ['驗證服務暫時無法使用，請稍後再試。', 'The authentication service is temporarily unavailable. Try again later.'],
+  AUTH_INVALID_RESPONSE: ['驗證伺服器未回傳有效的登入資訊，請稍後再試。', 'The authentication server returned an invalid response. Try again later.'],
+  AUTH_FAILED: ['無法驗證登入資訊，請檢查網路環境或稍後再試。', 'Could not verify your sign-in information. Check your connection or try again later.'],
+  LOGIN_CONNECTION_FAILED: ['無法建立登入連線。', 'Could not establish a sign-in connection.'],
+  CAPTCHA_FAILED: ['無法完成 reCAPTCHA，請檢查網路後重試。', 'Could not complete reCAPTCHA. Check your connection and retry.'],
+  ACCOUNT_BUSY: ['目前正在準備或執行遊戲，稍後再切換帳號。', 'You can switch accounts when the game is no longer starting or running.'],
+  ACCOUNT_PROFILE_MISSING: ['找不到帳號綁定的設定檔。', 'The profile linked to this account could not be found.'],
+  ACCOUNT_ACCESS_FAILED: ['無法操作已儲存的帳號。請確認帳號檔案、設定檔與加密金鑰有效。', 'Could not access saved accounts. Check the account file, profile and encryption key.'],
+};
+function formatError({code, step, status, message, details = []}) {
+  const title = step === 'session' ? translate('無法建立遊戲工作階段', 'Could not start a game session')
+    : step === 'login' ? translate('登入失敗', 'Sign-in failed') : '';
+  const http = step && status >= 300 ? translate(`（HTTP ${status}）`, ` (HTTP ${status})`) : '';
+  const reason = translate(...(Object.hasOwn(errorMessages, code) ? errorMessages[code] : errorMessages.AUTH_FAILED));
+  const lines = [title + http];
+  if (!message || code !== 'AUTH_FAILED') lines.push(reason);
+  if (message) lines.push(message);
+  if (details.length) lines.push(details.join(' · '));
+  return lines.filter(Boolean).join('\n');
+}
 for (const node of document.querySelectorAll('[data-en]')) node.dataset.zh = node.textContent;
 function translateForm() {
   for (const node of document.querySelectorAll('[data-en]')) {
@@ -518,9 +570,16 @@ function translateForm() {
 <script>
 const $ = id => document.getElementById(id);
 const key = '6Ld6VmorAAAAANQdQeqkaOeScR42qHC7Hyalq00r';
-function show(message) {
+let currentError;
+function show(error) {
+  currentError = error;
+  const message = error ? formatError(error) : '';
   $('status').textContent = message;
   $('status').classList.toggle('show', !!message);
+  if (message) {
+    $('status').scrollTop = 0;
+    $('status').scrollIntoView({block: 'nearest'});
+  }
 }
 const hex = text => Array.from(new TextEncoder().encode(text), b => b.toString(16).padStart(2,'0')).join('');
 function reveal(enabled) {
@@ -549,6 +608,7 @@ let hasOtp = false;
 let records = [];
 function language() {
   translateForm();
+  if (currentError) show(currentError);
   $('saved').ariaLabel = $('saved').title = translate('選擇已儲存的帳號','Choose a saved account');
   renderAccounts();
   $('peek').ariaLabel = $('peek').title = translate('按住顯示密碼','Hold to reveal password');
@@ -568,7 +628,7 @@ function call(op, data={}) {
     const timer = setTimeout(() => { pending.delete(id); reject(new Error()); }, 15000);
     pending.set(id,reply => {
       clearTimeout(timer);
-      if (reply.error) reject(new Error(reply.error));
+      if (reply.error) reject(Object.assign(new Error(), {code: reply.error}));
       else resolve(reply.value);
     });
     window.ipc.postMessage(window.cardKey + JSON.stringify({id,op,...data}));
@@ -593,7 +653,7 @@ async function accountWork(operation) {
   $('login').disabled = true;
   $('saved').disabled = true;
   try { await operation(); }
-  catch (error) { show(error.message || translate('無法操作已儲存的帳號。','Could not access saved accounts.')); }
+  catch (error) { show({code: error.code || 'ACCOUNT_ACCESS_FAILED'}); }
   finally {
     accountBusy = false;
     $('login').disabled = !captchaReady;
@@ -734,12 +794,12 @@ scheduleOtp();
 function failed() {
   $('form').hidden = false;
   $('loading').hidden = true;
-  show(translate('無法完成 reCAPTCHA，請檢查網路後重試。','Could not complete reCAPTCHA. Check your connection and retry.'));
+  show({code: 'CAPTCHA_FAILED'});
   $('retry').hidden = false;
   captchaReady = false;
   $('login').disabled = true;
 }
-function loginError(message) {
+function loginError(error) {
   busy = false;
   $('saved').disabled = false;
   $('form').hidden = false;
@@ -747,13 +807,14 @@ function loginError(message) {
   $('otp').value = '';
   tickOtpTimer();
   $('login').disabled = !captchaReady;
-  show(message);
+  show(error);
 }
 $('form').onsubmit = async event => {
   event.preventDefault();
   if (busy || accountBusy || $('login').disabled) return;
   const email = $('email').value.trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return show(translate('請輸入有效的電子郵件地址。','Enter a valid email address.'));
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return show({code: 'INVALID_EMAIL'});
+  show(null);
   busy = true;
   const password = $('password').value;
   const local = {email,password,remember:$('remember').checked,autofill:$('autofill').checked,otpSecret:$('otp-secret').value};

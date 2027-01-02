@@ -40,9 +40,9 @@ pub struct Subscription {
     pub expires: Instant,
     pub kind: i64,
     pub remain: i64,
-    pub storage_warning: Option<String>,
+    pub storage_warning: bool,
 }
-pub type ResultMessage = Result<Subscription, String>;
+pub type ResultMessage = Result<Subscription, Value>;
 
 fn authenticate(payload: &Value) -> ResultMessage {
     let result = game::login_client().and_then(|client| game::login(&client, payload));
@@ -52,20 +52,18 @@ fn authenticate(payload: &Value) -> ResultMessage {
                 .as_str()
                 .unwrap_or_default()
                 .to_owned(),
-            storage_warning: None,
+            storage_warning: false,
             session: data["sessionId"]
                 .as_str()
                 .filter(|s| !s.trim().is_empty() && *s != "0")
-                .ok_or("登入工作階段無效")?
+                .ok_or_else(|| json!({"code":"AUTH_INVALID_RESPONSE","step":"session"}))?
                 .to_owned(),
             expires: Instant::now() + SESSION_TTL,
             kind: data["subscriptionType"].as_i64().unwrap_or(-1),
             remain: data["remain"].as_i64().unwrap_or(0),
         }),
-        Err(err) => Err(err
-            .downcast_ref::<game::LoginError>()
-            .map(|e| e.message.clone())
-            .unwrap_or_else(|| "無法建立登入連線。".into())),
+        Err(err) => Err(game::LoginError::payload(&err)
+            .unwrap_or_else(|| json!({"code":"LOGIN_CONNECTION_FAILED"}))),
     }
 }
 
@@ -91,11 +89,11 @@ impl Login {
                 && config::active(&self.root).as_deref().ok() != Some(profile)
             {
                 if self.locked.get() {
-                    message = json!({"id":message["id"],"error":"目前正在準備或執行遊戲，稍後再切換帳號。"});
+                    message = json!({"id":message["id"],"error":"ACCOUNT_BUSY"});
                 } else if config::switch(&self.root, profile).is_ok() {
                     switched = true;
                 } else {
-                    message = json!({"id":message["id"],"error":"找不到帳號綁定的設定檔。"});
+                    message = json!({"id":message["id"],"error":"ACCOUNT_PROFILE_MISSING"});
                 }
             }
             let _ = view.evaluate_script(&format!(
@@ -125,7 +123,7 @@ impl Login {
         const HTML: &str = include_str!("card.html");
         // WebKitGTK can report the top-level URL for messages from embedded frames.
         let mut bytes = [0; 24];
-        getrandom::fill(&mut bytes).map_err(|_| anyhow::anyhow!("無法初始化登入卡片"))?;
+        getrandom::fill(&mut bytes).map_err(|_| anyhow::anyhow!("LOGIN_CARD_INIT_FAILED"))?;
         let token = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
         let view = origin::builder(builder, HTML)
             .with_incognito(true)
@@ -172,7 +170,7 @@ impl Login {
                         let outcome = accounts::dispatch(&root, &op, &payload);
                         let message = match outcome {
                             Ok(value) => json!({"id":id,"value":value}),
-                            Err(_) => json!({"id":id,"error":"無法操作已儲存的帳號。請確認帳號檔案、設定檔與加密金鑰有效。"})
+                            Err(_) => json!({"id":id,"error":"ACCOUNT_ACCESS_FAILED"}),
                         };
                         let _ = reply.send(message);
                         wake.wake();
@@ -186,7 +184,7 @@ impl Login {
                     if let Ok(info) = &mut result
                         && accounts::after_login(&root, &payload["local"]).is_err()
                     {
-                        info.storage_warning = Some("登入成功，無法儲存帳號偏好。".into());
+                        info.storage_warning = true;
                     }
                     let _ = tx.send(result);
                     wake.wake();

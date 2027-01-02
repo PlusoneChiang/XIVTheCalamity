@@ -79,7 +79,6 @@ impl Setup {
         palette.spacing = 0.;
         palette.border_strong = ink.alpha(0.2);
         palette.radius = 6.;
-        palette.font_size = 13.;
         palette.control_height = 42.;
         palette = palette.with_accent(Color::hex(if theme == 2 { 0x287ca4 } else { 0xe94560 }));
         palette.accent_foreground = Color::hex(0xffffff);
@@ -112,7 +111,7 @@ impl Setup {
                         .children(|ui| {
                             ui.heading(title)
                                 .w_fill()
-                                .text_size(18)
+                                .text_size(16)
                                 .font_semibold()
                                 .text_align(Align::Center);
                             ui.text(description)

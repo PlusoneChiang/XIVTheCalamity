@@ -197,13 +197,13 @@ impl News {
                                         );
                                     }
                                     let font = if active {
-                                        Font::ui(12.).bold()
+                                        Font::ui(14.).bold()
                                     } else {
-                                        Font::ui(12.)
+                                        Font::ui(14.)
                                     };
                                     p.text(
                                         font,
-                                        ((94.8 - p.measure(font, name)) / 2., 6.),
+                                        ((94.8 - p.measure(font, name)) / 2., 5.),
                                         name,
                                         if active { accent } else { muted },
                                     );
@@ -246,15 +246,15 @@ impl News {
                                 if matched {
                                     p.rect(Rect::new(0., 0., 490., 1.), border);
                                 }
-                                p.text(Font::ui(11.), (0., 8.), date, muted);
-                                p.text(Font::ui(10.), (82., 9.), category, muted);
+                                p.text(Font::ui(12.), (0., 8.), date, muted);
+                                p.text(Font::ui(12.), (82., 8.), category, muted);
                                 if pinned {
                                     p.rounded(Rect::new(118., 6., 30., 19.), 3., outline);
                                     p.rounded(Rect::new(119., 7., 28., 17.), 2., badge);
-                                    p.text(Font::ui(10.), (123., 9.), tr("置頂", "Top"), accent);
+                                    p.text(Font::ui(12.), (121., 8.), tr("置頂", "Top"), accent);
                                 }
                                 let x = if pinned { 154. } else { 118. };
-                                let font = Font::ui(12.);
+                                let font = Font::ui(14.);
                                 let mut caption = title;
                                 if p.measure(font, title) > 489. - x {
                                     let max = 489. - x - p.measure(font, "…");
@@ -268,12 +268,12 @@ impl News {
                                     caption = &title[..fit];
                                     p.text(
                                         font,
-                                        (x + p.measure(font, caption), 7.),
+                                        (x + p.measure(font, caption), 6.),
                                         "…",
                                         if hot { accent } else { ink },
                                     );
                                 }
-                                p.text(font, (x, 7.), caption, if hot { accent } else { ink });
+                                p.text(font, (x, 6.), caption, if hot { accent } else { ink });
                             });
                             ui.tooltip(&row, title);
                             matched = true;
@@ -301,10 +301,10 @@ impl News {
                             }
                             ui.spacer();
                             if let Some(link) = feed["moreUrl"].as_str() {
-                                let (click, _) = button(ui, 72., 30., "更多公告", |p| {
+                                let (click, _) = button(ui, 84., 30., "更多公告", |p| {
                                     p.text(
-                                        Font::ui(12.),
-                                        (10., 10.),
+                                        Font::ui(14.),
+                                        (8., 6.),
                                         tr("更多公告 ›", "More ›"),
                                         accent,
                                     );

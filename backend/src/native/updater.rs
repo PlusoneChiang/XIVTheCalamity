@@ -6,14 +6,11 @@ use reqwest::blocking::Client;
 use semver::Version;
 use serde::Deserialize;
 use serde_json::Value;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use std::{
     io::Read,
     path::Path,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
+    sync::{Arc, Mutex},
     thread::JoinHandle,
 };
 
@@ -269,7 +266,38 @@ fn verify_target(comment: &str, version: &Version) -> Result<()> {
     Ok(())
 }
 
-fn download(update: &Update, progress: Arc<AtomicUsize>) -> Result<Vec<u8>> {
+#[derive(Default, Clone, Copy)]
+struct DownloadProgress {
+    percent: usize,
+    mb_per_sec: f64,
+}
+
+impl DownloadProgress {
+    fn sample(received: u64, total: u64, elapsed: Duration) -> Self {
+        Self {
+            percent: if total > 0 {
+                (received as f64 * 100. / total as f64).round().min(99.) as usize
+            } else {
+                0
+            },
+            mb_per_sec: received as f64 / (1024. * 1024.) / elapsed.as_secs_f64().max(0.001),
+        }
+    }
+
+    fn label(self, english: bool) -> (String, f32) {
+        let name = if english {
+            "Downloading update"
+        } else {
+            "下載更新中"
+        };
+        (
+            format!("{name} {}% ({:.1} MB/s)", self.percent, self.mb_per_sec),
+            self.percent as f32 / 100.,
+        )
+    }
+}
+
+fn download(update: &Update, progress: Arc<Mutex<DownloadProgress>>) -> Result<Vec<u8>> {
     let mut file = http()?
         .get(update.url.clone())
         .timeout(Duration::from_secs(300))
@@ -278,6 +306,7 @@ fn download(update: &Update, progress: Arc<AtomicUsize>) -> Result<Vec<u8>> {
     let total = file.content_length().unwrap_or(0);
     let mut bytes = Vec::new();
     let mut buffer = [0; 64 * 1024];
+    let started = Instant::now();
     loop {
         let n = file.read(&mut buffer)?;
         if n == 0 {
@@ -285,15 +314,14 @@ fn download(update: &Update, progress: Arc<AtomicUsize>) -> Result<Vec<u8>> {
         }
         ensure!(bytes.len() + n <= 512 * 1024 * 1024, "更新檔過大");
         bytes.extend_from_slice(&buffer[..n]);
-        if total > 0 {
-            progress.store(
-                ((bytes.len() as u64 * 100 / total).min(99)) as usize,
-                Ordering::Relaxed,
-            );
-        }
+        *progress.lock().unwrap() =
+            DownloadProgress::sample(bytes.len() as u64, total, started.elapsed());
     }
     verify(&bytes, KEY.context("缺少更新公鑰")?, update)?;
-    progress.store(100, Ordering::Relaxed);
+    *progress.lock().unwrap() = DownloadProgress {
+        percent: 100,
+        mb_per_sec: 0.,
+    };
     Ok(bytes)
 }
 
@@ -373,7 +401,7 @@ pub(super) struct Updater {
     download: Option<JoinHandle<Result<Vec<u8>>>>,
     downloaded: Option<Arc<Vec<u8>>>,
     install: Option<JoinHandle<Result<()>>>,
-    progress: Arc<AtomicUsize>,
+    progress: Arc<Mutex<DownloadProgress>>,
     message: String,
     prompt: bool,
 }
@@ -427,8 +455,18 @@ impl Updater {
         self.check.is_some()
     }
 
-    pub fn progress(&self) -> usize {
-        self.progress.load(Ordering::Relaxed)
+    pub fn progress(&self, english: bool) -> Option<(String, f32)> {
+        if self.install.is_some() {
+            let name = if english {
+                "Installing launcher update..."
+            } else {
+                "正在安裝啟動器更新..."
+            };
+            return Some((name.to_owned(), 1.));
+        }
+        self.download
+            .as_ref()
+            .map(|_| self.progress.lock().unwrap().label(english))
     }
 
     pub fn modal(&self) -> bool {
@@ -583,7 +621,7 @@ impl Updater {
                                 if !ready && !notes.is_empty() {
                                     ui.column().w_fill().gap(6).children(|ui| {
                                         ui.text(tr("📋 更新內容", "📋 What's New"))
-                                            .text_size(11)
+                                            .text_size(12)
                                             .muted();
                                         ui.column()
                                             .w_fill()
@@ -615,7 +653,7 @@ impl Updater {
                                     ui.text(format!(
                                         "{} {}%",
                                         tr("下載更新中", "Downloading update"),
-                                        self.progress()
+                                        self.progress.lock().unwrap().percent
                                     ))
                                     .text_size(12);
                                     return None;
@@ -684,7 +722,7 @@ impl Updater {
         } else {
             let update = update.clone();
             let progress = self.progress.clone();
-            progress.store(0, Ordering::Relaxed);
+            *progress.lock().unwrap() = DownloadProgress::default();
             self.download = Some(std::thread::spawn(move || download(&update, progress)));
         }
     }
@@ -713,9 +751,9 @@ pub(super) fn reminder_button(
                 .arc((6., 22.), 5.5, FRAC_PI_2, PI)
                 .close();
             p.stroke_path(&edge, cpui::StrokeStyle::new(1.), color.alpha(0.5));
-            let font = cpui::Font::ui(11.);
+            let font = cpui::Font::ui(12.);
             let length = p.measure(font, label);
-            let font = cpui::Font::ui((11. * (width - 12.) / length.max(1.)).min(11.));
+            let font = cpui::Font::ui((12. * (width - 12.) / length.max(1.)).min(12.));
             p.text(
                 font,
                 ((width - p.measure(font, label)) / 2., 6.),
@@ -805,6 +843,25 @@ fn pending_update() -> Updater {
         }),
         ..Default::default()
     }
+}
+
+#[test]
+fn download_progress_keeps_average_speed_and_rounded_percentage() {
+    let mb = 1024 * 1024;
+    let progress = DownloadProgress::sample(3 * mb, 8 * mb, Duration::from_secs(2));
+    assert_eq!(
+        progress.label(false),
+        ("下載更新中 38% (1.5 MB/s)".into(), 0.38)
+    );
+    assert_eq!(progress.label(true).0, "Downloading update 38% (1.5 MB/s)");
+    assert_eq!(
+        DownloadProgress::sample(mb, 0, Duration::from_secs(1)).percent,
+        0
+    );
+    assert_eq!(
+        DownloadProgress::sample(mb, mb, Duration::from_secs(1)).percent,
+        99
+    );
 }
 
 #[test]

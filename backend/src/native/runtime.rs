@@ -36,6 +36,8 @@ fn check_cancelled(cancel: &AtomicBool) -> Result<()> {
 #[derive(Clone, Debug)]
 pub(super) enum Stage {
     Wine(Value),
+    GameUpdate(Value),
+    Dalamud(Value),
     Preparing(&'static str, Option<f32>),
     Starting,
     Running,
@@ -43,7 +45,10 @@ pub(super) enum Stage {
 
 impl Stage {
     pub fn is_update(&self) -> bool {
-        matches!(self, Self::Preparing(..) | Self::Wine(_))
+        matches!(
+            self,
+            Self::Preparing(..) | Self::Wine(_) | Self::GameUpdate(_) | Self::Dalamud(_)
+        )
     }
 }
 
@@ -99,7 +104,7 @@ impl Action {
     fn initial_stage(&self) -> Stage {
         match self {
             Self::Test | Self::Play(..) => Stage::Starting,
-            Self::Dalamud => Stage::Preparing("正在更新 Dalamud", None),
+            Self::Dalamud => Stage::Dalamud(json!({"stage":0})),
             Self::Prepare | Self::Wine => Stage::Preparing("正在準備遊戲環境", None),
         }
     }
@@ -109,7 +114,7 @@ pub(super) enum Outcome {
     DalamudReady,
     Prepared {
         game_updated: bool,
-        completion: Option<(&'static str, Instant)>,
+        completion: Option<&'static str>,
     },
     Exited(i32),
 }
@@ -206,7 +211,7 @@ fn run(
             }
         })?;
         check_cancelled(cancel)?;
-        Ok((!cfg!(windows)).then(|| (key, Instant::now())))
+        Ok((!cfg!(windows)).then_some(key))
     };
     if matches!(action, Action::Wine) {
         if let Ok(path) = game_path(&config) {
@@ -226,20 +231,15 @@ fn run(
         .map_err(|_| anyhow::anyhow!("請在設定中選擇有效的遊戲目錄"))?;
     let path = path.canonicalize().context("找不到遊戲目錄")?;
     if matches!(action, Action::Prepare | Action::Dalamud) {
-        let mut event = |_: &str, data: Value| {
-            if let Some(percent) = data["percentage"].as_f64()
-                && let Stage::Preparing(_, progress) = &mut *state.lock().unwrap()
-            {
-                *progress = Some((percent as f32 / 100.).clamp(0., 1.));
-            }
-        };
         let in_use = ffxiv_uses_installation(&path)?;
         if matches!(action, Action::Dalamud) {
             // Both hook channels share runtime and assets with running games.
             if in_use || config["dalamud"]["enabled"] != true {
                 return Ok(Outcome::DalamudReady);
             }
-            dalamud::install(&client()?, &root, prerelease, cancel, &mut event)?;
+            dalamud::install(&client()?, &root, prerelease, cancel, |_, data| {
+                *state.lock().unwrap() = Stage::Dalamud(data);
+            })?;
             check_cancelled(cancel)?;
             super::log::debug(
                 &root,
@@ -253,7 +253,7 @@ fn run(
         }
         ensure!(!in_use, "請先關閉正在使用這個遊戲目錄的 FFXIV");
         let client = client()?;
-        let completion = initialize(&client)?;
+        initialize(&client)?;
         super::log::debug(
             &root,
             debug,
@@ -262,7 +262,7 @@ fn run(
                 started.elapsed().as_millis()
             ),
         );
-        *state.lock().unwrap() = Stage::Preparing("正在更新遊戲", None);
+        *state.lock().unwrap() = Stage::GameUpdate(json!({"phase":"checking"}));
         update::install(
             &client,
             &path,
@@ -274,7 +274,7 @@ fn run(
                 );
                 Ok(())
             },
-            &mut event,
+            |_, data| *state.lock().unwrap() = Stage::GameUpdate(data),
         )?;
 
         check_cancelled(cancel)?;
@@ -288,7 +288,7 @@ fn run(
         );
         return Ok(Outcome::Prepared {
             game_updated: true,
-            completion,
+            completion: None,
         });
     }
     let session = match action {
