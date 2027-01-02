@@ -1,5 +1,19 @@
 # Release Notes
 
+## v3.3.0
+
+#### 🇹🇼 zh-TW
+
+- 使用CPUI與wry取代tauri，改善程式回應效率。
+- Windows 優化自動更新流程。
+- 修正 Linux 啟動與顯示問題。
+
+#### 🇺🇸 English
+
+- Replaced Tauri with CPUI and Wry to improve launcher responsiveness.
+- Improved automatic updates on Windows.
+- Fixed startup and display issues on Linux.
+
 ## v3.3.0-beta.3
 
 #### 🇹🇼 zh-TW
