@@ -1,5 +1,17 @@
 # Release Notes
 
+## v3.3.1
+
+#### 🇹🇼 zh-TW
+
+- 修正 Linux 分數縮放時的登入區偏移。
+- 修正 OTP 倒數數字未置中的問題。
+
+#### 🇺🇸 English
+
+- Fixed sign-in panel alignment with fractional scaling on Linux.
+- Centered the OTP countdown digits.
+
 ## v3.3.0
 
 #### 🇹🇼 zh-TW
