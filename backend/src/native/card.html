@@ -179,7 +179,6 @@ input, button { font: inherit; }
 }
 
 .circular-timer {
-    transform: rotate(90deg) scaleX(-1);
     width: 100%;
     height: 100%;
 }
@@ -206,8 +205,6 @@ input, button { font: inherit; }
     fill: #ffffff;
     text-anchor: middle;
     dominant-baseline: middle;
-    transform: rotate(90deg) scaleX(-1);
-    transform-origin: 18px 18px;
 }
 
 /* OTP Secret Group */
@@ -484,7 +481,7 @@ html[data-theme="valentine"] :is(.form-group label, .input-addon-btn, .dropdown-
             <div class="otp-timer hidden" id="otpTimer">
                 <svg viewBox="0 0 36 36" class="circular-timer">
                     <circle class="timer-bg" cx="18" cy="18" r="16"/>
-                    <circle class="timer-progress" cx="18" cy="18" r="16"/>
+                    <circle transform="matrix(0 -1 -1 0 36 36)" class="timer-progress" cx="18" cy="18" r="16"/>
                     <text x="18" y="18" class="timer-text">30</text>
                 </svg>
             </div>

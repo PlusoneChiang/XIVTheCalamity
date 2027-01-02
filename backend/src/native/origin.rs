@@ -160,14 +160,24 @@ fn configure_transparency(view: &WebView) {
 }
 
 #[cfg(target_os = "linux")]
-pub(super) fn sync_backdrop(view: &WebView, theme: usize) -> Result<()> {
-    use base64::Engine;
+pub(super) fn gtk_scale(view: &WebView) -> i32 {
     use gtk::prelude::*;
     use wry::WebViewExtUnix;
-    let widget = view.webview();
+    view.webview().scale_factor()
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn zoom_card(view: &WebView, (scale, gtk): (f32, i32)) -> wry::Result<()> {
+    // WebKit already applies GTK's integer device scale.
+    view.zoom(f64::from(scale) / f64::from(gtk))
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn sync_backdrop(view: &WebView, theme: usize, scale: f32) -> Result<()> {
+    use base64::Engine;
     // X11 child windows replace their parent's pixels. Composite the same
     // translucent card inside WebKit so its surface retains the desktop alpha.
-    let image = backdrop(theme, widget.scale_factor())?;
+    let image = backdrop(theme, scale)?;
     let png = image.save_to_bufferv("png", &[])?;
     let data = base64::engine::general_purpose::STANDARD.encode(png);
     view.evaluate_script(&format!(
@@ -177,7 +187,7 @@ pub(super) fn sync_backdrop(view: &WebView, theme: usize) -> Result<()> {
 }
 
 #[cfg(target_os = "linux")]
-fn backdrop(theme: usize, scale: i32) -> Result<gtk::gdk_pixbuf::Pixbuf> {
+fn backdrop(theme: usize, scale: f32) -> Result<gtk::gdk_pixbuf::Pixbuf> {
     use gtk::gdk_pixbuf::{Colorspace, Pixbuf};
     struct Frame(usize, Option<cpui::Bitmap>);
     impl cpui::App for Frame {
@@ -187,21 +197,23 @@ fn backdrop(theme: usize, scale: i32) -> Result<gtk::gdk_pixbuf::Pixbuf> {
                 .children(|ui| super::launcher_background(ui, self.0, self.1.as_ref()));
         }
     }
-    let mut target = cpui::Offscreen::new_transparent(910., 682., scale as f32)?;
+    let mut target = cpui::Offscreen::new_transparent(910., 682., scale)?;
     let mut ctx = cpui::Context::new(super::palette(theme));
     ctx.frame(&mut target, &mut Frame(theme, super::mask(theme)));
     let image = target.snapshot();
-    let scale = scale as usize;
-    let (width, height) = (324 * scale, 614 * scale);
+    let bounds = super::card_bounds(false, scale);
+    let (x, y): (i32, i32) = bounds.position.to_physical::<i32>(1.).into();
+    let (width, height): (u32, u32) = bounds.size.to_physical::<u32>(1.).into();
+    let (x, width, height) = (x as usize, width as usize, height as usize);
     let mut rgba = Vec::with_capacity(width * height * 4);
     // CPUI stores premultiplied ARGB. PNG uses straight RGBA.
     for row in image
         .pixels
         .chunks_exact(image.width as usize)
-        .skip(50 * scale)
+        .skip(y as usize)
         .take(height)
     {
-        for pixel in &row[568 * scale..568 * scale + width] {
+        for pixel in &row[x..x + width] {
             let [a, r, g, b] = pixel.to_be_bytes();
             let straight =
                 |c: u8| ((c as u32 * 255 + a as u32 / 2) / a.max(1) as u32).min(255) as u8;
@@ -223,7 +235,7 @@ fn backdrop(theme: usize, scale: i32) -> Result<gtk::gdk_pixbuf::Pixbuf> {
 #[test]
 fn login_backdrop_keeps_glass_alpha_across_themes() {
     for theme in 0..super::theme::THEME_NAMES.len() {
-        let image = backdrop(theme, 1).unwrap();
+        let image = backdrop(theme, 1.).unwrap();
         assert_eq!((image.width(), image.height()), (324, 614));
         let bytes = image.read_pixel_bytes();
         assert!(
@@ -231,4 +243,22 @@ fn login_backdrop_keeps_glass_alpha_across_themes() {
             "theme {theme}"
         );
     }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn login_card_tracks_fractional_parent_scale() {
+    for (compact, height) in [(false, 768), (true, 718)] {
+        let bounds = super::card_bounds(compact, 1.25);
+        assert_eq!(
+            bounds.position.to_physical::<i32>(2.),
+            wry::dpi::PhysicalPosition::new(710, 63)
+        );
+        assert_eq!(
+            bounds.size.to_physical::<u32>(2.),
+            wry::dpi::PhysicalSize::new(405, height)
+        );
+    }
+    let image = backdrop(0, 1.25).unwrap();
+    assert_eq!((image.width(), image.height()), (405, 768));
 }

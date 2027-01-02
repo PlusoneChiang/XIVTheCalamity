@@ -88,10 +88,19 @@ fn countdown(seconds: i64, english: bool) -> String {
     .join(" ")
 }
 
-fn card_bounds(compact: bool) -> wry::Rect {
-    wry::Rect {
+fn card_bounds(compact: bool, scale: f32) -> wry::Rect {
+    let bounds = wry::Rect {
         position: LogicalPosition::new(568., 50.).into(),
         size: LogicalSize::new(324., if compact { 574. } else { 614. }).into(),
+    };
+    // X11 and GTK can infer a different DPI from the CPUI parent.
+    if cfg!(target_os = "linux") {
+        wry::Rect {
+            position: bounds.position.to_physical::<i32>(scale.into()).into(),
+            size: bounds.size.to_physical::<u32>(scale.into()).into(),
+        }
+    } else {
+        bounds
     }
 }
 
@@ -103,6 +112,8 @@ struct Launcher {
     konami: konami::Konami,
     card_hidden: bool,
     card_compact: bool,
+    #[cfg(target_os = "linux")]
+    card_scale: (f32, i32),
     news: news::News,
     page: Page,
     english: bool,
@@ -484,7 +495,7 @@ impl Launcher {
     fn sync_theme(&self) -> wry::Result<()> {
         if let Some(view) = &self.view {
             #[cfg(target_os = "linux")]
-            if let Err(e) = origin::sync_backdrop(view, self.theme) {
+            if let Err(e) = origin::sync_backdrop(view, self.theme, self.card_scale.0) {
                 eprintln!("Login backdrop: {e}");
             }
             view.evaluate_script(&format!(
@@ -510,11 +521,17 @@ impl Launcher {
         #[cfg(not(windows))]
         let builder = WebViewBuilder::new();
         let builder = builder
-            .with_bounds(card_bounds(self.card_compact))
+            .with_bounds(card_bounds(self.card_compact, ui.scale_factor()))
             .with_visible(false)
             .with_focused(false)
             .with_transparent(true);
-        self.view = Some(self.login.build(ui, builder, ready, &self.root)?);
+        let view = self.login.build(ui, builder, ready, &self.root)?;
+        #[cfg(target_os = "linux")]
+        {
+            self.card_scale = (ui.scale_factor(), origin::gtk_scale(&view));
+            origin::zoom_card(&view, self.card_scale)?;
+        }
+        self.view = Some(view);
         Ok(())
     }
 }
@@ -1000,10 +1017,28 @@ impl App for Launcher {
             || self.settings.modal(ui);
         let compact = self.game_path.is_empty() || self.updater.minimized();
         if let Some(view) = &self.view {
-            if self.card_compact != compact
-                && let Err(e) = view.set_bounds(card_bounds(compact))
+            #[cfg(target_os = "linux")]
+            let scale = (ui.scale_factor(), origin::gtk_scale(view));
+            #[cfg(target_os = "linux")]
+            let resized = scale != self.card_scale;
+            #[cfg(not(target_os = "linux"))]
+            let resized = false;
+            if (self.card_compact != compact || resized)
+                && let Err(e) = view.set_bounds(card_bounds(compact, ui.scale_factor()))
             {
                 eprintln!("Login bounds: {e}");
+            }
+            #[cfg(target_os = "linux")]
+            if resized {
+                self.card_scale = scale;
+                if let Err(e) = origin::zoom_card(view, scale) {
+                    eprintln!("Login zoom: {e}");
+                }
+                if self.visible
+                    && let Err(e) = origin::sync_backdrop(view, self.theme, scale.0)
+                {
+                    eprintln!("Login backdrop: {e}");
+                }
             }
             if self.visible
                 && self.card_hidden != hidden
@@ -1416,6 +1451,8 @@ fn main() -> anyhow::Result<()> {
         dalamud_check,
         card_hidden: setup.is_open(),
         card_compact: false,
+        #[cfg(target_os = "linux")]
+        card_scale: (1., 1),
         game_path: game_path.to_owned(),
         show_dalamud: config["launcher"]["showDalamudTab"] == true,
         konami: Default::default(),
@@ -1509,7 +1546,8 @@ fn panels_and_window_share_the_same_highlight() {
             ctx.frame(&mut target, &mut Frame);
             let image = target.snapshot();
             let alpha = |x: usize, y: usize| image.pixels[(y * 910 * scale + x) * scale] >> 24;
-            for (x, y, right, bottom) in [(0, 0, 909, 681), (10, 42, 549, 671), (560, 42, 899, 671)] {
+            for (x, y, right, bottom) in [(0, 0, 909, 681), (10, 42, 549, 671), (560, 42, 899, 671)]
+            {
                 let mid = (x + right) / 2;
                 assert!(alpha(mid, y) > alpha(mid, bottom));
                 assert!(alpha(x, 341) > alpha(right, 341));
