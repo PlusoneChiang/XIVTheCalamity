@@ -1,5 +1,21 @@
 # Release Notes
 
+## v3.3.0-beta.1
+
+#### 🇹🇼 zh-TW
+
+- 啟動器從 Tauri 遷移至 CPUI 與 Wry。公告與設定頁面共用面板，介面動畫更新頻率提高至 60 FPS。
+- 調整登入錯誤訊息與進度顯示，壓縮並共用內嵌字型。
+- Linux 版修正登入卡片的透明度與登入後的視窗清理，AppImage 現已包含 WebKitGTK、GTK 3 與 WebKit 子程序。
+- 本次測試請特別留意從 v3.2.2 自動升級、登入後的畫面切換與遊戲啟動。回報問題時請附上作業系統版本與重現步驟。
+
+#### 🇺🇸 English
+
+- Migrated the launcher from Tauri to CPUI and Wry. News and settings now share a panel, and interface animations update at 60 FPS.
+- Improved sign-in errors and progress indicators, and reduced executable size by sharing a compressed embedded font.
+- Fixed sign-in card transparency and window cleanup after sign-in on Linux. The AppImage now includes WebKitGTK, GTK 3, and WebKit helper processes.
+- Please test automatic upgrades from v3.2.2, the transition after sign-in, and game launch. Include your OS version and steps to reproduce any issues you report.
+
 ## v3.2.2
 
 #### 🇹🇼 zh-TW
