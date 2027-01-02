@@ -176,7 +176,7 @@ jobs:
       - name: Install Linux packaging dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev glib-networking libglib2.0-bin adwaita-icon-theme libxdo-dev libayatana-appindicator3-dev librsvg2-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev glib-networking libglib2.0-bin libgtk-3-bin binutils adwaita-icon-theme libxdo-dev libayatana-appindicator3-dev librsvg2-dev
       - *rust_cache
       - *prepare_updater
       - name: Build Linux AppImage
@@ -186,6 +186,26 @@ jobs:
           name: appimage
           path: Release/linux-x64/*.AppImage
           if-no-files-found: error
+
+  smoke-linux:
+    name: Test Linux AppImage on Ubuntu 24.04
+    needs: package-linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@v4
+        with:
+          name: appimage
+          path: Release/linux-x64
+      - name: Install display and sandbox dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth dbus-daemon bubblewrap xdg-dbus-proxy libxkbcommon-x11-0 libegl1 libgl1-mesa-dri
+      - name: Wait for the packaged login card to load
+        run: |
+          chmod +x Release/linux-x64/*.AppImage
+          dbus-run-session -- xvfb-run -a bash scripts/test-linux-appimage.sh Release/linux-x64/*.AppImage
 
   package-windows:
     name: Package Windows
@@ -215,7 +235,7 @@ jobs:
 
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [package-macos, package-linux, package-windows]
+    needs: [package-macos, package-linux, smoke-linux, package-windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
