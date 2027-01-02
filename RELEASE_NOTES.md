@@ -1,5 +1,19 @@
 # Release Notes
 
+## v3.3.0-beta.3
+
+#### 🇹🇼 zh-TW
+
+- 延續 Beta 2 的 Windows 自動更新、Linux 鍵盤函式庫相容性修正與介面調整。
+- 移除阻擋 Beta 2 發布的 Linux 虛擬顯示環境啟動測試。
+- Linux 使用者若更新至 Beta 1 後無法開啟啟動器，請手動下載新版 AppImage 並加上執行權限。
+
+#### 🇺🇸 English
+
+- Includes the Windows updater improvements, Linux keyboard library fix, and interface refinements from Beta 2.
+- Removed the Linux virtual display startup test that blocked the Beta 2 release.
+- If the launcher cannot start on Linux after updating to Beta 1, download the new AppImage manually and mark it as executable.
+
 ## v3.3.0-beta.2
 
 #### 🇹🇼 zh-TW
