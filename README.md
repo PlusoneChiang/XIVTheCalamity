@@ -174,8 +174,6 @@ Linux 版以 `x86_64`（AMD64）AppImage 發行，內含 GTK 3、WebKitGTK 4.1�
 
 預設打包 x86_64 AppImage，輸出到 `Release/linux-x64/`。本機與 CI 共用相同的封裝流程。腳本會自動下載 linuxdeploy 與 appimagetool，驗證 SHA-256 後快取到 `backend/target/tools/`，後續建置會重新驗證並重用快取。互動式終端機會詢問是否啟動 AppImage。加上 `--build-only` 可跳過啟動詢問，使用 `--native` 可只建置原生執行檔，輸出到同一目錄。原生執行檔使用系統安裝的 GTK 與 WebKitGTK。
 
-CI 在 Ubuntu 22.04 封裝，再於 Ubuntu 24.04 啟動同一份 AppImage。登入卡片未能在 60 秒內載入或程式提早結束時，CI 會停止發布。在本機圖形桌面可執行 `bash scripts/test-linux-appimage.sh Release/linux-x64/XIVTheCalamity_3.3.0-beta.1_amd64.AppImage` 測試單一產物。測試使用暫存設定，不會提交登入資料。
-
 #### Windows
 
 請安裝 Rust、MSVC C++ Build Tools、Windows SDK 與 WebView2 Runtime，並執行 `rustup target add x86_64-pc-windows-msvc`。
