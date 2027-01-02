@@ -1127,32 +1127,25 @@ fn soft_shadow(p: &mut cpui::Painter, bounds: Rect, radius: f32, spread: f32) {
 
 fn highlight(p: &mut cpui::Painter, bounds: Rect) {
     let white = Color::hex(0xffffff);
-    // A narrow reflection over a faint inner glow, lit from the upper left.
-    for (inset, intensity) in [(3., 0.08), (1., 0.58)] {
+    for (width, start, end) in [(3., 0.08, 0.032), (1., 0.25, 0.10)] {
         let mut rim = cpui::Path::new();
-        rim.rounded_rect(bounds, RADIUS).rounded_rect(
-            Rect::new(
-                bounds.x + inset,
-                bounds.y + inset,
-                bounds.w - 2. * inset,
-                bounds.h - 2. * inset,
-            ),
-            RADIUS - inset,
-        );
+        rim.rounded_rect(bounds, RADIUS)
+            .rounded_rect(bounds.inset(width, width), RADIUS - width);
         p.fill_path_gradient(
             &rim,
             cpui::FillRule::EvenOdd,
             GradientShape::Linear(155.),
             &[
-                ColorStop::new(white.alpha(intensity), 0.),
-                ColorStop::new(white.alpha(intensity * 0.55), 0.5),
-                ColorStop::new(white.alpha(intensity * 0.26), 1.),
+                ColorStop::new(white.alpha(start), 0.),
+                ColorStop::new(white.alpha(end), 1.),
             ],
             bounds,
         );
     }
 }
 
+const WINDOW_RIM: Rect = Rect::new(0., 0., 910., 682.);
+const RIGHT_CARD: Rect = Rect::new(560., 42., 340., 630.);
 const LEFT_CARD: Rect = Rect::new(10., 42., 540., 630.);
 
 fn left_panel(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
@@ -1185,28 +1178,20 @@ fn launcher_background(ui: &mut Ui<'_>, theme: usize, mask: Option<&Bitmap>) {
     }
     ui.canvas(Sizing::FILL, Sizing::FILL).paint(|p| {
         card_surfaces(p, theme);
-        highlight(p, Rect::new(0., 0., 910., 682.));
+        highlight(p, WINDOW_RIM);
     });
 }
 
 fn card_surfaces(p: &mut cpui::Painter, theme: usize) {
-    let right = Rect::new(560., 42., 340., 630.);
     soft_shadow(p, LEFT_CARD, RADIUS, 1.);
-    soft_shadow(p, right, RADIUS, 1.);
+    soft_shadow(p, RIGHT_CARD, RADIUS, 1.);
     let bg = match theme {
         0 => Color::hex(0x595959).alpha(0.4),
         2 => Color::hex(0x0e243e).alpha(0.5),
         _ => Color::hex(0xbfbfbf).alpha(0.4),
     };
-    p.rounded(right, RADIUS, bg);
-    let mut outline = cpui::Path::new();
-    outline.rounded_rect(right, RADIUS);
-    let border = if theme == 2 {
-        p.theme().border
-    } else {
-        Color::hex(0xffffff).alpha(0.15)
-    };
-    p.stroke_path(&outline, cpui::StrokeStyle::new(1.), border);
+    p.rounded(RIGHT_CARD, RADIUS, bg);
+    highlight(p, RIGHT_CARD);
 }
 
 fn button_shift(response: &cpui::Response, disabled: bool) -> f32 {
@@ -1506,14 +1491,14 @@ fn session_time_uses_original_units() {
 }
 
 #[test]
-fn window_highlight_follows_the_rounded_edge() {
-    struct Frame(usize);
+fn panels_and_window_share_the_same_highlight() {
+    struct Frame;
     impl App for Frame {
         fn ui(&mut self, ui: &mut Ui) {
             ui.canvas(910., 682.).paint(|p| {
-                background(p, self.0);
-                highlight(p, LEFT_CARD);
-                highlight(p, Rect::new(0., 0., 910., 682.));
+                for bounds in [WINDOW_RIM, LEFT_CARD, RIGHT_CARD] {
+                    highlight(p, bounds);
+                }
             });
         }
     }
@@ -1521,18 +1506,20 @@ fn window_highlight_follows_the_rounded_edge() {
         let mut ctx = cpui::Context::new(palette(theme));
         for scale in [1, 2] {
             let mut target = cpui::Offscreen::new_transparent(910., 682., scale as f32).unwrap();
-            ctx.frame(&mut target, &mut Frame(theme));
+            ctx.frame(&mut target, &mut Frame);
             let image = target.snapshot();
             let alpha = |x: usize, y: usize| image.pixels[(y * 910 * scale + x) * scale] >> 24;
-            assert!(alpha(280, 42) > alpha(280, 671));
-            assert!(alpha(10, 350) > alpha(549, 350));
-            assert!(alpha(549, 350) > alpha(280, 350));
-            assert_eq!(alpha(10, 42), alpha(280, 350));
-            assert!(alpha(455, 0) > alpha(455, 681));
-            assert!(alpha(0, 341) > alpha(909, 341));
-            assert!(alpha(455, 681) > alpha(455, 341));
-            assert!(alpha(455, 1) > alpha(455, 4));
-            assert_eq!(alpha(0, 0), alpha(455, 341));
+            for (x, y, right, bottom) in [(0, 0, 909, 681), (10, 42, 549, 671), (560, 42, 899, 671)] {
+                let mid = (x + right) / 2;
+                assert!(alpha(mid, y) > alpha(mid, bottom));
+                assert!(alpha(x, 341) > alpha(right, 341));
+                assert!(alpha(mid, bottom) > 0);
+                assert!(alpha(mid, y) > alpha(mid, y + 1));
+                assert!(alpha(mid, y + 2) > alpha(mid, bottom - 2));
+                assert!(alpha(mid, bottom - 2) > 0);
+                assert_eq!(alpha(mid, y + 3), 0);
+                assert_eq!(alpha(x, y), 0);
+            }
         }
     }
 }
