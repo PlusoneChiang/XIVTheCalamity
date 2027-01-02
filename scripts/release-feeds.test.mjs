@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const script = fileURLToPath(new URL('./release-feeds.mjs', import.meta.url));
 const repository = 'https://github.com/example/launcher';
 
-test('升版同步三個檔案，Cargo 失敗時恢復原版號', (t) => {
+test('升版同步 Cargo 版本與鎖定檔，Cargo 失敗時恢復原版號', (t) => {
   const scratch = mkdtempSync(join(tmpdir(), 'release-bump-'));
   t.after(() => rmSync(scratch, { recursive: true, force: true }));
   const backend = join(scratch, 'backend');
@@ -19,10 +19,9 @@ test('升版同步三個檔案，Cargo 失敗時恢復原版號', (t) => {
   mkdirSync(scripts);
   copyFileSync(script, fixture);
   writeFileSync(join(backend, 'src', 'lib.rs'), '');
-  const files = ['Cargo.toml', 'Cargo.lock', 'tauri.conf.json'].map((name) => join(backend, name));
+  const files = ['Cargo.toml', 'Cargo.lock'].map((name) => join(backend, name));
   writeFileSync(files[0], '[package]\nname = "launcher"\nversion = "2.4.0"\nedition = "2024"\n');
   writeFileSync(files[1], 'version = 4\n\n[[package]]\nname = "launcher"\nversion = "2.4.0"\n');
-  writeFileSync(files[2], '{"version":"2.4.0","identifier":"example.launcher"}\n');
   function bump(version) {
     return spawnSync(process.execPath, [fixture, 'bump', version], { encoding: 'utf8' });
   }
@@ -33,7 +32,6 @@ test('升版同步三個檔案，Cargo 失敗時恢復原版號', (t) => {
   const updated = files.map((file) => readFileSync(file, 'utf8'));
   assert.match(updated[0], /version = "3\.0\.0-beta\.1"/);
   assert.match(updated[1], /version = "3\.0\.0-beta\.1"/);
-  assert.deepEqual(JSON.parse(updated[2]), { version: '3.0.0-beta.1', identifier: 'example.launcher' });
 
   rmSync(join(backend, 'src', 'lib.rs'));
   assert.equal(bump('3.0.0-beta.2').status, 1);
@@ -52,7 +50,6 @@ test('準備更新資訊時驗證三平台簽章並擷取指定版本的說明',
   mkdirSync(scripts);
   copyFileSync(script, fixture);
   writeFileSync(join(backend, 'Cargo.toml'), `[package]\nversion = "${version}"\n`);
-  writeFileSync(join(backend, 'tauri.conf.json'), JSON.stringify({ version }));
   const changelog = join(scratch, 'RELEASE_NOTES.md');
   const notes = '#### 🇹🇼 zh-TW\n- 更新說明\n\n#### 🇺🇸 English\n- Release notes';
   writeFileSync(changelog, ['# Release Notes', '', `## ${tag}0`, '- 另一個測試版', '', `## ${tag}`,

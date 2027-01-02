@@ -1,5 +1,49 @@
 # Release Notes
 
+## v3.3.0-beta.3
+
+#### 🇹🇼 zh-TW
+
+- 延續 Beta 2 的 Windows 自動更新、Linux 鍵盤函式庫相容性修正與介面調整。
+- 移除阻擋 Beta 2 發布的 Linux 虛擬顯示環境啟動測試。
+- Linux 使用者若更新至 Beta 1 後無法開啟啟動器，請手動下載新版 AppImage 並加上執行權限。
+
+#### 🇺🇸 English
+
+- Includes the Windows updater improvements, Linux keyboard library fix, and interface refinements from Beta 2.
+- Removed the Linux virtual display startup test that blocked the Beta 2 release.
+- If the launcher cannot start on Linux after updating to Beta 1, download the new AppImage manually and mark it as executable.
+
+## v3.3.0-beta.2
+
+#### 🇹🇼 zh-TW
+
+- Windows 從啟動器更新時會沿用安裝路徑，只顯示安裝進度，完成後自動重新啟動。手動執行安裝程式仍會顯示完整精靈。
+- Linux 修正鍵盤函式庫衝突，精簡 AppImage，並新增跨 Ubuntu 版本的啟動測試。
+- 主視窗、公告與設定面板及登入卡片統一採用較柔和的雙層漸層高亮。
+
+#### 🇺🇸 English
+
+- Windows updates started from the launcher reuse the installation directory, show only installation progress, and restart the launcher on success. Running the installer manually still opens the full wizard.
+- Fixed a keyboard library conflict on Linux, trimmed the AppImage, and added a launch test across Ubuntu versions.
+- Applied a softer two-layer gradient highlight to the main window, news and settings panel, and sign-in card.
+
+## v3.3.0-beta.1
+
+#### 🇹🇼 zh-TW
+
+- 啟動器從 Tauri 遷移至 CPUI 與 Wry。公告與設定頁面共用面板，介面動畫更新頻率提高至 60 FPS。
+- 調整登入錯誤訊息與進度顯示，壓縮並共用內嵌字型。
+- Linux 版修正登入卡片的透明度與登入後的視窗清理，AppImage 現已包含 WebKitGTK、GTK 3 與 WebKit 子程序。
+- 本次測試請特別留意從 v3.2.2 自動升級、登入後的畫面切換與遊戲啟動。回報問題時請附上作業系統版本與重現步驟。
+
+#### 🇺🇸 English
+
+- Migrated the launcher from Tauri to CPUI and Wry. News and settings now share a panel, and interface animations update at 60 FPS.
+- Improved sign-in errors and progress indicators, and reduced executable size by sharing a compressed embedded font.
+- Fixed sign-in card transparency and window cleanup after sign-in on Linux. The AppImage now includes WebKitGTK, GTK 3, and WebKit helper processes.
+- Please test automatic upgrades from v3.2.2, the transition after sign-in, and game launch. Include your OS version and steps to reproduce any issues you report.
+
 ## v3.2.2
 
 #### 🇹🇼 zh-TW

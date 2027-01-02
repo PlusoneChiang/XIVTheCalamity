@@ -1,18 +1,25 @@
 [package]
 name = "xivthecalamity"
-version = "3.2.2"
+version = "3.3.0-beta.3"
 edition = "2024"
+autobins = false
 license = "GPL-3.0-or-later"
 
 [[bin]]
 name = "xivthecalamity"
-required-features = ["desktop"]
+path = "src/native/main.rs"
+required-features = ["native"]
 
 [features]
-default = ["desktop"]
-desktop = ["dep:tauri", "dep:tauri-build", "dep:rfd", "dep:webview2-com", "dep:windows", "dep:chrono", "dep:tauri-plugin-updater", "dep:getrandom"]
+default = ["native"]
+native = ["dep:cpui", "dep:wry", "dep:rfd", "dep:objc2", "dep:objc2-app-kit", "dep:gtk", "dep:webview2-com", "dep:windows", "dep:getrandom", "dep:ring", "dep:chrono", "dep:minisign-verify", "dep:semver", "dep:tar"]
 
 [dependencies]
+ring = { version = "0.17", optional = true }
+minisign-verify = { version = "0.3", optional = true }
+semver = { version = "1", optional = true }
+cpui = { version = "=0.4.3", features = ["png", "jpeg"], optional = true }
+wry = { version = "0.58.2", optional = true }
 anyhow = "1"
 base64 = "0.22"
 crc32fast = "1"
@@ -28,21 +35,36 @@ sha2 = "0.10"
 zip = { version = "4", default-features = false, features = ["deflate"] }
 tempfile = "3"
 sysinfo = { version = "0.36", default-features = false, features = ["system"] }
-tauri = { version = "2", features = ["custom-protocol"], optional = true }
 rfd = { version = "0.15", optional = true }
 chrono = { version = "0.4", default-features = false, features = ["clock"], optional = true }
-tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls"], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+tar = { version = "0.4", optional = true }
 libc = "0.2"
+objc2 = { version = "0.6", optional = true }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSVisualEffectView", "NSView", "NSGraphics", "NSImage", "NSImageRep", "NSBitmapImageRep"], optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = { version = "0.19", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = { version = "0.39.1", optional = true }
 windows = { version = "0.62.2", features = ["Win32_System_Com", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"], optional = true }
 
 [build-dependencies]
-tauri-build = { version = "2", optional = true , features = [] }
+flate2 = "1"
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"
 
 [profile.release]
-incremental = true
-codegen-units = 16
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+[profile.dev.package.cpui-render]
+opt-level = 3
+
+[profile.dev.package.cpui]
+opt-level = 3

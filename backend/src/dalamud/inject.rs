@@ -331,7 +331,7 @@ mod tests {
         let config =
             serde_json::json!({"dalamud":{"pluginRepoUrl":"https://example.com/repo.json"}});
         set_runtime_environment(&mut command, data, &config).unwrap();
-        let runtime = platform_path(&data.join("dalamud/runtime")).unwrap();
+        let runtime = platform_path(&data.join("dalamud").join("runtime")).unwrap();
         let env = command
             .get_envs()
             .collect::<std::collections::HashMap<_, _>>();

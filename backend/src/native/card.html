@@ -1,0 +1,858 @@
+<!doctype html>
+<html lang="zh-TW">
+<meta charset="utf-8">
+<meta name="referrer" content="unsafe-url">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>登入遊戲</title>
+<style>
+@font-face {
+    font-family: 'Noto Sans TC';
+    src: url('./NotoSansTC-Regular.ttf') format('truetype');
+    font-weight: 400;
+    font-display: swap;
+}
+.grecaptcha-badge { visibility: hidden !important; }
+:root {
+    --font-small: 12px;
+    --font-normal: 14px;
+    --font-large: 16px;
+}
+
+body {
+    padding: 25px;
+    color: #fff;
+    font-size: var(--font-normal);
+    font-family: 'Noto Sans TC', sans-serif;
+}
+input, button { font: inherit; }
+
+/* Form Styles */
+.form {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    position: relative;
+}
+
+.form-group label {
+    font-size: var(--font-normal);
+    line-height: 17px;
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.form-group input[type="email"],
+.form-group input[type="password"],
+.form-group input[type="text"] {
+    padding: 0.75rem 1rem;
+    line-height: 18px;
+    font-size: var(--font-normal);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+    transition: all 0.3s ease;
+}
+
+.form-group input:focus {
+    outline: none;
+    border-color: #4a9eff;
+    background: rgba(255, 255, 255, 0.15);
+    box-shadow: 0 0 0 3px rgba(74, 158, 255, 0.1);
+}
+
+.form-group input::placeholder {
+    color: rgba(255, 255, 255, 0.4);
+}
+
+/* Input with Button */
+.input-with-button {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.input-with-button input {
+    flex: 1;
+    padding-right: 3rem;
+}
+
+/* OTP input with timer needs more right padding */
+.input-with-button input[name="otp"] {
+    padding-right: 3.5rem;
+}
+
+.input-addon-btn {
+    position: absolute;
+    right: 0.5rem;
+    background: transparent;
+    border: none;
+    color: rgba(255, 255, 255, 0.6);
+    cursor: pointer;
+    padding: 0.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 0.3s ease;
+}
+
+.input-addon-btn:hover {
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.input-addon-btn:active {
+    transform: scale(0.95);
+}
+
+/* Dropdown Menu */
+.dropdown-menu {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    margin-top: 0.25rem;
+    background: rgba(30, 30, 30, 0.95);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 8px;
+    max-height: 200px;
+    overflow-y: auto;
+    z-index: 1000;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+
+.dropdown-item {
+    padding: 0.75rem 1rem;
+    cursor: pointer;
+    color: rgba(255, 255, 255, 0.9);
+    transition: background 0.2s ease;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.dropdown-item:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.dropdown-item .delete-btn {
+    opacity: 0;
+    background: rgba(239, 68, 68, 0.2);
+    color: #fca5a5;
+    border: none;
+    border-radius: 4px;
+    padding: 0.25rem 0.5rem;
+    font-size: var(--font-small);
+    cursor: pointer;
+    transition: opacity 0.2s ease;
+}
+
+.dropdown-item:hover .delete-btn {
+    opacity: 1;
+}
+
+.dropdown-empty {
+    padding: 1rem;
+    text-align: center;
+    color: rgba(255, 255, 255, 0.5);
+    font-size: var(--font-normal);
+}
+
+/* OTP Timer */
+.otp-timer {
+    position: absolute;
+    right: 0.5rem;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 36px;
+    height: 36px;
+    pointer-events: none;
+    z-index: 100;
+}
+
+.otp-timer.hidden {
+    display: none;
+}
+
+.circular-timer {
+    transform: rotate(90deg) scaleX(-1);
+    width: 100%;
+    height: 100%;
+}
+
+.timer-bg {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.2);
+    stroke-width: 2.5;
+}
+
+.timer-progress {
+    fill: none;
+    stroke: #10b981;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-dasharray: 100.53;
+    stroke-dashoffset: 0;
+    transition: stroke-dashoffset 0.5s linear;
+}
+
+.timer-text {
+    font-size: var(--font-small);
+    font-weight: bold;
+    fill: #ffffff;
+    text-anchor: middle;
+    dominant-baseline: middle;
+    transform: rotate(90deg) scaleX(-1);
+    transform-origin: 18px 18px;
+}
+
+/* OTP Secret Group */
+.otp-secret-group {
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.3s ease, margin 0.3s ease;
+}
+
+.otp-secret-group.expanded {
+    max-height: 120px;
+    margin-bottom: 1rem;
+}
+
+.otp-secret-group .help-text {
+    font-size: var(--font-small);
+    color: rgba(255, 255, 255, 0.6);
+    margin-top: 0.25rem;
+}
+
+/* Input with inline button (OTP Secret only) */
+.otp-secret-group .input-with-button {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.otp-secret-group .input-with-button input {
+    width: 100%;
+    padding-right: 5rem !important; /* 為按鈕留出空間 */
+}
+
+.otp-secret-group .input-with-button .btn-inline {
+    position: absolute;
+    right: 0.375rem;
+    top: 50%;
+    transform: translateY(-50%);
+    padding: 0.5rem 1rem;
+    font-size: var(--font-normal);
+    font-weight: 600;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.otp-secret-group .input-with-button .btn-inline:hover {
+    background: rgba(255, 255, 255, 0.15);
+    transform: translateY(-50%);
+}
+
+.otp-secret-group .input-with-button .btn-inline:active {
+    transform: translateY(-50%) scale(0.98);
+}
+
+/* Checkbox */
+.checkbox-group label {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+}
+
+.checkbox-group input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    cursor: pointer;
+}
+
+/* Error Message */
+.error-message {
+    display: none;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+    max-height: 6rem;
+    overflow-y: auto;
+    padding: 0.75rem;
+    background: rgba(239, 68, 68, 0.2);
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    border-radius: 8px;
+    color: #fca5a5;
+    font-size: var(--font-normal);
+}
+
+.error-message.show {
+    display: block;
+}
+
+/* Buttons */
+.btn {
+    padding: 0.875rem 1.5rem;
+    font-size: var(--font-large);
+    line-height: 18px;
+    font-weight: 700;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    text-align: center;
+}
+
+.btn-primary:disabled,
+.btn-danger:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.loading-spinner {
+    width: 60px;
+    height: 60px;
+    margin: 0 auto 1.5rem;
+    border: 4px solid rgba(255, 255, 255, 0.1);
+    border-top-color: #667eea;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+.loading-text {
+    font-size: var(--font-large);
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.btn-primary {
+  background: #e94560;
+  color: white;
+}
+
+.btn-primary:hover {
+  background: #d63651;
+  transform: translateY(-2px);
+  box-shadow: 0 5px 20px rgba(233, 69, 96, 0.4);
+}
+
+html[data-theme="winter"] .btn-primary {
+  background: linear-gradient(#21749a, #15577e);
+  border-color: var(--news-badge-border);
+}
+
+html[data-theme="winter"] .btn-primary:enabled:hover {
+  background: linear-gradient(#257da3, #196890);
+}
+
+html[data-theme="light"] {
+  --color-text:          #1a1a2e;
+  --color-text-muted:    rgba(26, 26, 46, 0.65);
+  --color-text-faint:    rgba(26, 26, 46, 0.40);
+  --color-input-bg:      rgba(255, 255, 255, 0.95);
+  --color-input-border:  rgba(0, 0, 0, 0.20);
+  --color-input-text:    #1a1a2e;
+}
+html[data-theme="valentine"] {
+  --color-text:          rgba(255, 255, 255, 0.95);
+  --color-text-muted:    rgba(255, 255, 255, 0.70);
+  --color-text-faint:    rgba(255, 255, 255, 0.45);
+  --color-input-bg:      rgba(255, 255, 255, 0.08);
+  --color-input-border:  rgba(255, 200, 210, 0.30);
+  --color-input-text:    rgba(255, 230, 235, 0.95);
+}
+html[data-theme="light"] .timer-text {
+    fill: #1a1a2e;
+}
+
+html[data-theme="light"] .timer-bg {
+    stroke: rgba(0, 0, 0, 0.15);
+}
+
+html[data-theme="light"] .form-group input,
+html[data-theme="light"] .otp-secret-group .input-with-button input {
+    background: var(--color-input-bg);
+    border-color: var(--color-input-border);
+    color: var(--color-input-text);
+}
+
+html[data-theme="light"] .form-group input:focus {
+    border-color: rgba(52, 152, 219, 0.8);
+    background: #fff;
+}
+
+html[data-theme="light"] .form-group input::placeholder {
+    color: var(--color-text-faint);
+}
+
+html[data-theme="light"] .dropdown-menu {
+    background: rgba(240, 244, 248, 0.97);
+    border-color: rgba(0, 0, 0, 0.15);
+}
+
+html[data-theme="light"] .dropdown-item:hover {
+    background: rgba(0, 0, 0, 0.07);
+}
+
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+[hidden] { display: none !important; }
+input { min-width: 0; }
+.checkbox-group label { display: flex; }
+.dropdown-item { gap: 8px; padding-right: .5rem; }
+.account-choice { color: inherit; font: inherit; border: 0; background: none; cursor: pointer; text-align: left; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; min-width: 0; flex: 1; }
+.dropdown-item:focus-within .delete-btn { opacity: 1; }
+#retry { margin-top: .5rem; padding: .35rem .55rem; }
+#loading { text-align: center; }
+html[data-theme="light"] :is(.form-group label, .input-addon-btn, .dropdown-item, .dropdown-empty, .help-text, .loading-text),
+html[data-theme="valentine"] :is(.form-group label, .input-addon-btn, .dropdown-item, .dropdown-empty, .help-text, .loading-text) {
+    color: var(--color-text);
+}
+
+</style>
+<form id="form" autocomplete="off" class="form">
+    <div class="form-group">
+        <label for="email" data-en="Account (Email)">帳號 (Email)</label>
+        <div class="input-with-button">
+            <input
+                type="email"
+                id="email" maxlength="254" autocapitalize="none" spellcheck="false"
+                name="email"
+                required
+                autocomplete="email"
+                placeholder="user@example.com">
+            <button type="button" class="input-addon-btn" id="saved" aria-controls="accountDropdown" aria-expanded="false" title="選擇已儲存的帳號">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+                    <path d="M4 6l4 4 4-4"/>
+                </svg>
+            </button>
+        </div>
+        <div class="dropdown-menu" id="accountDropdown" hidden>
+            <div id="account-list"></div>
+        </div>
+    </div>
+
+    <div class="form-group">
+        <label for="password" data-en="Password">密碼</label>
+        <div class="input-with-button">
+            <input
+                type="password"
+                id="password" minlength="6" maxlength="256"
+                name="password"
+                required
+                autocomplete="current-password">
+            <button type="button" class="input-addon-btn" id="peek" aria-label="按住顯示密碼" title="按住顯示密碼">
+
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" class="eye-slash-icon">
+                    <path d="M13.359 11.238C15.06 9.72 16 8 16 8s-3-5.5-8-5.5a7.028 7.028 0 0 0-2.79.588l.77.771A5.944 5.944 0 0 1 8 3.5c2.12 0 3.879 1.168 5.168 2.457A13.134 13.134 0 0 1 14.828 8c-.058.087-.122.183-.195.288-.335.48-.83 1.12-1.465 1.755-.165.165-.337.328-.517.486l.708.709z"/>
+                    <path d="M11.297 9.176a3.5 3.5 0 0 0-4.474-4.474l.823.823a2.5 2.5 0 0 1 2.829 2.829l.822.822zm-2.943 1.299l.822.822a3.5 3.5 0 0 1-4.474-4.474l.823.823a2.5 2.5 0 0 0 2.829 2.829z"/>
+                    <path d="M3.35 5.47c-.18.16-.353.322-.518.487A13.134 13.134 0 0 0 1.172 8l.195.288c.335.48.83 1.12 1.465 1.755C4.121 11.332 5.881 12.5 8 12.5c.716 0 1.39-.133 2.02-.36l.77.772A7.029 7.029 0 0 1 8 13.5C3 13.5 0 8 0 8s.939-1.721 2.641-3.238l.708.709zm10.296 8.884l-12-12 .708-.708 12 12-.708.708z"/>
+                </svg>
+
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" class="eye-icon" style="display: none;">
+                    <path d="M16 8s-3-5.5-8-5.5S0 8 0 8s3 5.5 8 5.5S16 8 16 8zM1.173 8a13.133 13.133 0 0 1 1.66-2.043C4.12 4.668 5.88 3.5 8 3.5c2.12 0 3.879 1.168 5.168 2.457A13.133 13.133 0 0 1 14.828 8c-.058.087-.122.183-.195.288-.335.48-.83 1.12-1.465 1.755C11.879 11.332 10.119 12.5 8 12.5c-2.12 0-3.879-1.168-5.168-2.457A13.134 13.134 0 0 1 1.172 8z"/>
+                    <path d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM4.5 8a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0z"/>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <div class="form-group">
+        <label for="otp" data-en="OTP Code">OTP 驗證碼</label>
+        <div class="input-with-button">
+            <input
+                type="text"
+                id="otp"
+                name="otp"
+                required
+                maxlength="6"
+                pattern="\d{6}"
+                inputmode="numeric"
+                placeholder="000000"
+                >
+            <div class="otp-timer hidden" id="otpTimer">
+                <svg viewBox="0 0 36 36" class="circular-timer">
+                    <circle class="timer-bg" cx="18" cy="18" r="16"/>
+                    <circle class="timer-progress" cx="18" cy="18" r="16"/>
+                    <text x="18" y="18" class="timer-text">30</text>
+                </svg>
+            </div>
+        </div>
+    </div>
+
+
+    <div class="form-group otp-secret-group" id="otpSecretGroup" hidden>
+        <label for="otp-secret" data-en="OTP Secret (Base32)">OTP 金鑰 (Base32)</label>
+        <div class="input-with-button">
+            <input
+                type="text"
+                id="otp-secret" maxlength="256" autocomplete="off" spellcheck="false"
+                name="otpSecret"
+                placeholder="JBSWY3DP..."
+                pattern="[A-Za-z2-7\s]+=*"
+                title="請輸入 Base32 格式的 OTP 金鑰">
+            <button type="button" id="confirmOTPSecretBtn" class="btn-inline" data-en="Confirm">
+                確認
+            </button>
+        </div>
+        <small class="help-text" data-en="Enter your OTP secret key to enable auto-fill">請輸入您的 OTP 金鑰以啟用自動填入功能</small>
+    </div>
+
+    <div class="form-group checkbox-group">
+        <label>
+            <input type="checkbox" id="remember" name="rememberPassword">
+            <span data-en="Remember Account &amp; Password">記住帳號密碼</span>
+        </label>
+        <label>
+            <input type="checkbox" id="autofill" name="autoFillOTP">
+            <span data-en="Auto-fill OTP">自動填入 OTP</span>
+        </label>
+    </div>
+
+    <div class="error-message" id="status" role="status"></div>
+    <button type="button" hidden id="retry" data-en="Reload verification">重新載入驗證</button>
+
+    <button type="submit" disabled id="login" class="btn btn-primary">
+        <span data-en="Login to Game">登入遊戲</span>
+    </button>
+</form>
+<div id="loading" hidden role="status">
+    <div class="loading-spinner"></div>
+    <p class="loading-text" data-en="Logging in...">登入中...</p>
+</div>
+<script id="localization">
+const translate = (zh,en) => document.documentElement.lang.startsWith('en') ? en : zh;
+const errorMessages = {
+  VALIDATION_FAILED: ['缺少登入所需欄位。', 'Fill in all required sign-in fields.'],
+  INVALID_EMAIL: ['請輸入有效的電子郵件地址。', 'Enter a valid email address.'],
+  AUTH_INVALID_OTP: ['OTP 必須為六位數字。', 'Enter a six-digit OTP.'],
+  AUTH_TIMEOUT: ['驗證伺服器回應逾時，請稍後再試。', 'The authentication server timed out. Try again later.'],
+  NETWORK_ERROR: ['無法連線到驗證伺服器，請檢查網路連線。', 'Cannot reach the authentication server. Check your network connection.'],
+  AUTH_RATE_LIMITED: ['登入請求過於頻繁，請稍後再試。', 'Too many sign-in attempts. Try again later.'],
+  AUTH_UNAVAILABLE: ['驗證服務暫時無法使用，請稍後再試。', 'The authentication service is temporarily unavailable. Try again later.'],
+  AUTH_INVALID_RESPONSE: ['驗證伺服器未回傳有效的登入資訊，請稍後再試。', 'The authentication server returned an invalid response. Try again later.'],
+  AUTH_FAILED: ['無法驗證登入資訊，請檢查網路環境或稍後再試。', 'Could not verify your sign-in information. Check your connection or try again later.'],
+  LOGIN_CONNECTION_FAILED: ['無法建立登入連線。', 'Could not establish a sign-in connection.'],
+  CAPTCHA_FAILED: ['無法完成 reCAPTCHA，請檢查網路後重試。', 'Could not complete reCAPTCHA. Check your connection and retry.'],
+  ACCOUNT_BUSY: ['目前正在準備或執行遊戲，稍後再切換帳號。', 'You can switch accounts when the game is no longer starting or running.'],
+  ACCOUNT_PROFILE_MISSING: ['找不到帳號綁定的設定檔。', 'The profile linked to this account could not be found.'],
+  ACCOUNT_ACCESS_FAILED: ['無法操作已儲存的帳號。請確認帳號檔案、設定檔與加密金鑰有效。', 'Could not access saved accounts. Check the account file, profile and encryption key.'],
+};
+function formatError({code, step, status, message, details = []}) {
+  const title = step === 'session' ? translate('無法建立遊戲工作階段', 'Could not start a game session')
+    : step === 'login' ? translate('登入失敗', 'Sign-in failed') : '';
+  const http = step && status >= 300 ? translate(`（HTTP ${status}）`, ` (HTTP ${status})`) : '';
+  const reason = translate(...(Object.hasOwn(errorMessages, code) ? errorMessages[code] : errorMessages.AUTH_FAILED));
+  const lines = [title + http];
+  if (!message || code !== 'AUTH_FAILED') lines.push(reason);
+  if (message) lines.push(message);
+  if (details.length) lines.push(details.join(' · '));
+  return lines.filter(Boolean).join('\n');
+}
+for (const node of document.querySelectorAll('[data-en]')) node.dataset.zh = node.textContent;
+function translateForm() {
+  for (const node of document.querySelectorAll('[data-en]')) {
+    node.textContent = translate(node.dataset.zh, node.dataset.en);
+  }
+}
+</script>
+<script>
+const $ = id => document.getElementById(id);
+const key = '6Ld6VmorAAAAANQdQeqkaOeScR42qHC7Hyalq00r';
+let currentError;
+function show(error) {
+  currentError = error;
+  const message = error ? formatError(error) : '';
+  $('status').textContent = message;
+  $('status').classList.toggle('show', !!message);
+  if (message) {
+    $('status').scrollTop = 0;
+    $('status').scrollIntoView({block: 'nearest'});
+  }
+}
+const hex = text => Array.from(new TextEncoder().encode(text), b => b.toString(16).padStart(2,'0')).join('');
+function reveal(enabled) {
+  $('password').type = enabled ? 'text' : 'password';
+  $('peek').querySelector('.eye-icon').style.display = enabled ? '' : 'none';
+  $('peek').querySelector('.eye-slash-icon').style.display = enabled ? 'none' : '';
+}
+const hide = () => reveal(false);
+$('peek').onpointerdown = () => reveal(true);
+$('peek').onkeydown = event => {
+  if (event.key === ' ' || event.key === 'Enter') {
+    event.preventDefault();
+    reveal(true);
+  }
+};
+$('peek').onkeyup = hide;
+for (const event of ['pointerup','pointercancel','blur']) window.addEventListener(event,hide);
+$('peek').onpointerleave = hide;
+$('retry').onclick = () => location.reload();
+let busy = false;
+let captchaReady = false;
+let accountBusy = false;
+let selected = '';
+let autoOtp = '';
+let hasOtp = false;
+let records = [];
+function language() {
+  translateForm();
+  if (currentError) show(currentError);
+  $('saved').ariaLabel = $('saved').title = translate('選擇已儲存的帳號','Choose a saved account');
+  renderAccounts();
+  $('peek').ariaLabel = $('peek').title = translate('按住顯示密碼','Hold to reveal password');
+}
+new MutationObserver(language).observe(document.documentElement, {attributeFilter:['lang']});
+const pending = new Map();
+let sequence = crypto.getRandomValues(new Uint32Array(1))[0] * 65536;
+window.accountReply = reply => {
+  const finish = pending.get(reply.id);
+  if (!finish) return;
+  pending.delete(reply.id);
+  finish(reply);
+};
+function call(op, data={}) {
+  return new Promise((resolve,reject) => {
+    const id = ++sequence;
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error()); }, 15000);
+    pending.set(id,reply => {
+      clearTimeout(timer);
+      if (reply.error) reject(Object.assign(new Error(), {code: reply.error}));
+      else resolve(reply.value);
+    });
+    window.ipc.postMessage(window.cardKey + JSON.stringify({id,op,...data}));
+  });
+}
+async function listAccounts() {
+  const result = await call('list');
+  records = result.accounts;
+  renderAccounts();
+  reportSelection();
+}
+function reportSelection() {
+  window.ipc.postMessage(window.cardKey + JSON.stringify({selection:selected}));
+}
+function keepSelected() {
+  $('otpSecretGroup').hidden = !$('autofill').checked || hasOtp;
+  $('otpSecretGroup').classList.toggle('expanded', !$('otpSecretGroup').hidden);
+}
+async function accountWork(operation) {
+  if (busy || accountBusy) return;
+  accountBusy = true;
+  $('login').disabled = true;
+  $('saved').disabled = true;
+  try { await operation(); }
+  catch (error) { show({code: error.code || 'ACCOUNT_ACCESS_FAILED'}); }
+  finally {
+    accountBusy = false;
+    $('login').disabled = !captchaReady;
+    $('saved').disabled = false;
+  }
+}
+async function choose(email) {
+  selected = '';
+  reportSelection();
+  $('email').value = email;
+  $('password').value = '';
+  $('otp').value = '';
+  $('otp-secret').value = '';
+  hasOtp = false;
+  $('remember').checked = false;
+  $('autofill').checked = false;
+  keepSelected();
+  if (!email) return;
+  const data = await call('select',{email});
+  if ($('email').value !== email) return;
+  selected = email;
+  reportSelection();
+  $('password').value = data.password ?? '';
+  $('remember').checked = !!data.password;
+  autoOtp = data.otp ?? '';
+  $('otp').value = autoOtp;
+  $('autofill').checked = !!data.otp;
+  hasOtp = !!data.hasOtp;
+  if (data.otp) tickOtpTimer();
+  keepSelected();
+}
+function toggleAccounts(open) {
+  $('accountDropdown').hidden = !open;
+  $('saved').setAttribute('aria-expanded', String(open));
+}
+function renderAccounts() {
+  const list = $('account-list');
+  list.replaceChildren();
+  if (!records.length) {
+    const empty = document.createElement('div');
+    empty.className = 'dropdown-empty';
+    empty.textContent = translate('尚無儲存的帳號','No saved accounts');
+    list.append(empty);
+    return;
+  }
+  for (const account of records) {
+    const item = document.createElement('div');
+    item.className = 'dropdown-item';
+    const choice = document.createElement('button');
+    choice.type = 'button';
+    choice.className = 'account-choice';
+    choice.textContent = choice.title = account.email;
+    choice.onclick = () => accountWork(async () => {
+      await choose(account.email);
+      toggleAccounts(false);
+      $('otp').focus();
+    });
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'delete-btn';
+    remove.textContent = translate('刪除','Delete');
+    remove.ariaLabel = translate('刪除帳號 ', 'Remove account ') + account.email;
+    remove.onclick = () => accountWork(async () => {
+      if (!confirm(translate(`確定要刪除帳號 ${account.email} 嗎？`,`Are you sure you want to delete account ${account.email}?`))) return;
+      await call('delete',{email:account.email});
+      await listAccounts();
+      if (selected === account.email) await choose('');
+    });
+    item.append(choice,remove);
+    list.append(item);
+  }
+}
+$('saved').onclick = () => toggleAccounts($('accountDropdown').hidden);
+document.addEventListener('click', event => {
+  if (!$('saved').contains(event.target) && !$('accountDropdown').contains(event.target)) toggleAccounts(false);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !$('accountDropdown').hidden) {
+    toggleAccounts(false);
+    $('saved').focus();
+  }
+});
+$('email').oninput = () => {
+  if (!selected) return;
+  selected = '';
+  reportSelection();
+  $('password').value = '';
+  $('otp').value = '';
+  $('otp-secret').value = '';
+  hasOtp = false;
+  $('remember').checked = false;
+  $('autofill').checked = false;
+  keepSelected();
+};
+async function fillOtp() {
+  const email = $('email').value;
+  const otpSecret = $('otp-secret').value.trim();
+  if ((!otpSecret && (!selected || email !== selected)) || !$('autofill').checked
+      || ($('otp').value && $('otp').value !== autoOtp)) return;
+  const {otp} = otpSecret ? await call('generateOtp',{otpSecret}) : await call('otp',{email});
+  if (otp && $('email').value === email && $('autofill').checked
+      && (!$('otp').value || $('otp').value === autoOtp)) {
+    $('otp').value = autoOtp = otp;
+    tickOtpTimer();
+  }
+}
+$('autofill').onchange = () => {
+  keepSelected();
+  if (!$('otpSecretGroup').hidden) $('otp-secret').focus();
+  else if ($('autofill').checked) accountWork(fillOtp);
+};
+$('confirmOTPSecretBtn').onclick = () => accountWork(async () => {
+  await fillOtp();
+  if ($('otp').value === autoOtp && autoOtp && $('otp-secret').value.trim()) {
+    $('otpSecretGroup').hidden = true;
+    $('otp').focus();
+  }
+});
+function tickOtpTimer() {
+  const ring = $('otpTimer');
+  ring.classList.toggle('hidden', !$('autofill').checked || !autoOtp || $('otp').value !== autoOtp);
+  if (!ring.classList.contains('hidden')) {
+    const remain = 30 - Math.floor(Date.now() / 1000) % 30;
+    ring.querySelector('text').textContent = String(remain);
+    ring.querySelector('.timer-progress').style.strokeDashoffset = String(100.53 * (1 - remain / 30));
+  }
+}
+setInterval(tickOtpTimer, 250);
+function scheduleOtp() {
+  setTimeout(async () => {
+    if (!busy && !accountBusy && !document.hidden) {
+      try { await fillOtp(); } catch {}
+    }
+    scheduleOtp();
+  }, 30050-Date.now()%30000);
+}
+scheduleOtp();
+function failed() {
+  $('form').hidden = false;
+  $('loading').hidden = true;
+  show({code: 'CAPTCHA_FAILED'});
+  $('retry').hidden = false;
+  captchaReady = false;
+  $('login').disabled = true;
+}
+function loginError(error) {
+  busy = false;
+  $('saved').disabled = false;
+  $('form').hidden = false;
+  $('loading').hidden = true;
+  $('otp').value = '';
+  tickOtpTimer();
+  $('login').disabled = !captchaReady;
+  show(error);
+}
+$('form').onsubmit = async event => {
+  event.preventDefault();
+  if (busy || accountBusy || $('login').disabled) return;
+  const email = $('email').value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return show({code: 'INVALID_EMAIL'});
+  show(null);
+  busy = true;
+  const password = $('password').value;
+  const local = {email,password,remember:$('remember').checked,autofill:$('autofill').checked,otpSecret:$('otp-secret').value};
+  $('login').disabled = true;
+  $('saved').disabled = true;
+  $('form').hidden = true;
+  $('loading').hidden = false;
+  $('loading').querySelector('.loading-text').textContent = translate('登入中...','Logging in...');
+  try {
+    await new Promise(resolve => setTimeout(resolve,800));
+    const recaptchaToken = await Promise.race([
+      grecaptcha.enterprise.execute(key,{action:'LOGIN'}),
+      new Promise((_, reject) => setTimeout(reject,30000))
+    ]);
+    if (!recaptchaToken) throw Error();
+    $('loading').querySelector('.loading-text').textContent = translate('正在向官方伺服器登入…','Signing in to the official server…');
+    try { await fillOtp(); } catch {}
+    window.ipc.postMessage(window.cardKey + JSON.stringify({
+      email:hex(email),password:hex(password),otp:$('otp').value,recaptchaToken,
+      local
+    }));
+  } catch { busy = false; $('saved').disabled = false; failed(); }
+};
+window.ipc.postMessage(window.cardKey + 'ready');
+accountWork(async () => {
+  await listAccounts();
+  if (records.length && !$('email').value) await choose(records[0].email);
+}).finally(() => window.ipc.postMessage(window.cardKey + 'accounts-ready'));
+const script = document.createElement('script');
+const timeout = setTimeout(failed,15000);
+script.src = 'https://www.google.com/recaptcha/enterprise.js?render='+key;
+script.onerror = failed;
+script.onload = () => grecaptcha.enterprise.ready(() => {
+  clearTimeout(timeout);
+  $('retry').hidden = true;
+  captchaReady = true;
+  $('login').disabled = accountBusy;
+});
+document.head.append(script);
+</script>
+</html>
