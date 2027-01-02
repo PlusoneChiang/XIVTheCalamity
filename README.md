@@ -128,7 +128,7 @@ macOS 的 Wine runtime 由獨立專案建置與發布。 [ffxiv-wine](https://gi
 
 #### Linux 使用者
 
-Linux 版以 `x86_64`（AMD64）AppImage 發行，執行時需要系統提供 GTK 3、WebKitGTK 4.1 與 X11 顯示環境。常見的發行版包括 Ubuntu 22.04 以上、Fedora 38 以上與 Arch Linux 系列。 [AppImage 封裝說明](https://docs.appimage.org/introduction/index.html)
+Linux 版以 `x86_64`（AMD64）AppImage 發行，內含 GTK 3、WebKitGTK 4.1、JavaScriptCoreGTK、WebKit 子程序及 GIO TLS 模組。系統仍須提供相容的 glibc、X11 或 XWayland、圖形驅動及 WebKit 沙箱所需的 bubblewrap 與 xdg-dbus-proxy。 [AppImage 封裝說明](https://docs.appimage.org/introduction/index.html)
 
 - 系統無法使用 FUSE 時，可加上 `--appimage-extract-and-run` 啟動。
 - 音訊與 Vulkan 驅動由 Linux 系統提供。
@@ -153,7 +153,7 @@ Linux 版以 `x86_64`（AMD64）AppImage 發行，執行時需要系統提供 GT
 ### 開發需求
 - Node.js 24（僅升版與發佈中繼資料工具需要）
 - Rust 工具鏈（macOS／Windows／Linux 開發版）
-- WebKitGTK 4.1、GTK 3、X11 開發套件（Linux），封裝時另需 appimagetool
+- WebKitGTK 4.1、GTK 3、X11 開發套件（Linux），封裝時需 curl、sha256sum、Python 3、glib-compile-schemas、glib-networking 與 Adwaita 圖示
 
 ### 快速建置開發版
 
@@ -172,7 +172,7 @@ Linux 版以 `x86_64`（AMD64）AppImage 發行，執行時需要系統提供 GT
 ./scripts/build-linux.sh
 ```
 
-預設打包 x86_64 AppImage，輸出到 `Release/linux-x64/`。互動式終端機會詢問是否啟動 AppImage。加上 `--build-only` 可跳過啟動詢問，使用 `--native` 可只建置原生執行檔，輸出到同一目錄。
+預設打包 x86_64 AppImage，輸出到 `Release/linux-x64/`。本機與 CI 共用相同的封裝流程。腳本會自動下載 linuxdeploy 與 appimagetool，驗證 SHA-256 後快取到 `backend/target/tools/`，後續建置會重新驗證並重用快取。互動式終端機會詢問是否啟動 AppImage。加上 `--build-only` 可跳過啟動詢問，使用 `--native` 可只建置原生執行檔，輸出到同一目錄。原生執行檔使用系統安裝的 GTK 與 WebKitGTK。
 
 #### Windows
 

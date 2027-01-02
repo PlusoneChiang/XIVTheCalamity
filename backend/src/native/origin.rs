@@ -82,6 +82,8 @@ pub(super) fn finish(view: &WebView, html: &'static str) -> Result<()> {
         )?;
         view.load_url(PAGE)?;
     }
+    #[cfg(target_os = "linux")]
+    configure_transparency(view);
     #[cfg(not(target_os = "windows"))]
     let _ = (view, html);
     Ok(())
@@ -111,5 +113,122 @@ pub(super) fn pump() {
                 break;
             }
         }
+    }
+}
+
+pub(super) fn dismiss(view: Option<WebView>) {
+    let Some(view) = view else { return };
+    #[cfg(target_os = "linux")]
+    let display = {
+        use gtk::prelude::*;
+        use wry::WebViewExtUnix;
+        let display = view.webview().display();
+        if let Err(error) = view.set_visible(false) {
+            eprintln!("Hide login card: {error}");
+        }
+        display.sync();
+        display
+    };
+    drop(view);
+    #[cfg(target_os = "linux")]
+    {
+        // CPUI stops pumping GTK once the last WebView is gone. Flush Wry's
+        // XDestroyWindow on the GTK connection before CPUI repaints the parent.
+        display.sync();
+        pump();
+        display.flush();
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn configure_transparency(view: &WebView) {
+    use gtk::prelude::*;
+    use wry::WebViewExtUnix;
+    let widget = view.webview();
+    if let Some(window) = widget.toplevel() {
+        window.set_app_paintable(true);
+    }
+    // Wry realizes even a hidden X11 child during construction. Its WebKit
+    // widget can inherit a 24-bit visual, discarding the card's alpha. GTK
+    // only accepts a new visual before realization, so reset it before showing.
+    if let Some(visual) = widget.screen().and_then(|screen| screen.rgba_visual())
+        && widget.visual().as_ref() != Some(&visual)
+    {
+        widget.unrealize();
+        widget.set_visual(Some(&visual));
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn sync_backdrop(view: &WebView, theme: usize) -> Result<()> {
+    use base64::Engine;
+    use gtk::prelude::*;
+    use wry::WebViewExtUnix;
+    let widget = view.webview();
+    // X11 child windows replace their parent's pixels. Composite the same
+    // translucent card inside WebKit so its surface retains the desktop alpha.
+    let image = backdrop(theme, widget.scale_factor())?;
+    let png = image.save_to_bufferv("png", &[])?;
+    let data = base64::engine::general_purpose::STANDARD.encode(png);
+    view.evaluate_script(&format!(
+        "document.documentElement.style.background = 'url(data:image/png;base64,{data}) left top / 324px 614px no-repeat'"
+    ))?;
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn backdrop(theme: usize, scale: i32) -> Result<gtk::gdk_pixbuf::Pixbuf> {
+    use gtk::gdk_pixbuf::{Colorspace, Pixbuf};
+    struct Frame(usize, Option<cpui::Bitmap>);
+    impl cpui::App for Frame {
+        fn ui(&mut self, ui: &mut cpui::Ui) {
+            ui.stack()
+                .fill()
+                .children(|ui| super::launcher_background(ui, self.0, self.1.as_ref()));
+        }
+    }
+    let mut target = cpui::Offscreen::new_transparent(910., 682., scale as f32)?;
+    let mut ctx = cpui::Context::new(super::palette(theme));
+    ctx.frame(&mut target, &mut Frame(theme, super::mask(theme)));
+    let image = target.snapshot();
+    let scale = scale as usize;
+    let (width, height) = (324 * scale, 614 * scale);
+    let mut rgba = Vec::with_capacity(width * height * 4);
+    // CPUI stores premultiplied ARGB. PNG uses straight RGBA.
+    for row in image
+        .pixels
+        .chunks_exact(image.width as usize)
+        .skip(50 * scale)
+        .take(height)
+    {
+        for pixel in &row[568 * scale..568 * scale + width] {
+            let [a, r, g, b] = pixel.to_be_bytes();
+            let straight =
+                |c: u8| ((c as u32 * 255 + a as u32 / 2) / a.max(1) as u32).min(255) as u8;
+            rgba.extend([straight(r), straight(g), straight(b), a]);
+        }
+    }
+    Ok(Pixbuf::from_mut_slice(
+        rgba,
+        Colorspace::Rgb,
+        true,
+        8,
+        width as i32,
+        height as i32,
+        (width * 4) as i32,
+    ))
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn login_backdrop_keeps_glass_alpha_across_themes() {
+    for theme in 0..super::theme::THEME_NAMES.len() {
+        let image = backdrop(theme, 1).unwrap();
+        assert_eq!((image.width(), image.height()), (324, 614));
+        let bytes = image.read_pixel_bytes();
+        assert!(
+            (1..255).contains(&bytes[(300 * 324 + 162) * 4 + 3]),
+            "theme {theme}"
+        );
     }
 }

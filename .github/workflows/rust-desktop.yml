@@ -176,15 +176,11 @@ jobs:
       - name: Install Linux packaging dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev glib-networking libglib2.0-bin adwaita-icon-theme libxdo-dev libayatana-appindicator3-dev librsvg2-dev
       - *rust_cache
       - *prepare_updater
       - name: Build Linux AppImage
-        run: |
-          curl -fsSL --retry 3 https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -o "$RUNNER_TEMP/appimagetool"
-          echo "e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03  $RUNNER_TEMP/appimagetool" | sha256sum -c -
-          chmod +x "$RUNNER_TEMP/appimagetool"
-          PATH="$RUNNER_TEMP:$PATH" ./scripts/build-linux.sh --build-only
+        run: ./scripts/build-linux.sh --build-only
       - uses: actions/upload-artifact@v4
         with:
           name: appimage

@@ -468,18 +468,25 @@ impl Launcher {
             });
         }
     }
+    fn dismiss_card(&mut self, ui: &mut Ui<'_>) {
+        origin::dismiss(self.view.take());
+        self.visible = false;
+        ui.request_repaint();
+    }
     fn reset_card(&mut self, ui: &mut Ui<'_>) {
         self.settings.select_account(String::new());
         self.start = Instant::now();
-        self.view = None;
-        self.visible = false;
+        self.dismiss_card(ui);
         self.ready = Rc::default();
         self.error = None;
         self.login = Default::default();
-        ui.request_repaint();
     }
     fn sync_theme(&self) -> wry::Result<()> {
         if let Some(view) = &self.view {
+            #[cfg(target_os = "linux")]
+            if let Err(e) = origin::sync_backdrop(view, self.theme) {
+                eprintln!("Login backdrop: {e}");
+            }
             view.evaluate_script(&format!(
                 "document.documentElement.lang='{}';document.documentElement.dataset.theme='{}';document.body.classList.toggle('light',{})",
                 if self.english { "en" } else { "zh-TW" },
@@ -615,8 +622,7 @@ impl App for Launcher {
                 Ok(info) => {
                     self.settings.select_account(info.email.clone());
                     self.subscription = Some(info);
-                    self.view = None;
-                    self.visible = false;
+                    self.dismiss_card(ui);
                     self.login = Default::default();
                 }
                 Err(message) => {
@@ -627,8 +633,7 @@ impl App for Launcher {
                     {
                         self.error =
                             Some(("登入失敗，請重新載入", "Sign-in failed. Please reload."));
-                        self.view = None;
-                        self.visible = false;
+                        self.dismiss_card(ui);
                     }
                 }
             }
@@ -836,25 +841,7 @@ impl App for Launcher {
             .rounded(RADIUS)
             .overflow_hidden()
             .children(|ui| {
-                ui.canvas(Sizing::FILL, Sizing::FILL).paint(|p| {
-                    background(p, self.theme);
-                });
-                if let Some(mask) = &self.masks[self.theme] {
-                    let (w, h) = mask.size();
-                    let scale = (910. / w as f32).min(682. / h as f32);
-                    let (w, h) = (w as f32 * scale, h as f32 * scale);
-                    ui.column()
-                        .opacity(0.6)
-                        .pl((910. - w) / 2.)
-                        .pt((682. - h) / 2.)
-                        .children(|ui| {
-                            ui.image(mask).size(w, h);
-                        });
-                }
-                ui.canvas(Sizing::FILL, Sizing::FILL).paint(|p| {
-                    card_surfaces(p, self.theme);
-                    highlight(p, Rect::new(0., 0., 910., 682.));
-                });
+                launcher_background(ui, self.theme, self.masks[self.theme].as_ref());
                 let menu_label = if self.page == Page::News {
                     tr("設定", "Settings")
                 } else {
@@ -1177,6 +1164,28 @@ fn left_panel(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
             .overflow_hidden()
             .gap(0)
             .children(content);
+    });
+}
+
+fn launcher_background(ui: &mut Ui<'_>, theme: usize, mask: Option<&Bitmap>) {
+    ui.canvas(Sizing::FILL, Sizing::FILL).paint(|p| {
+        background(p, theme);
+    });
+    if let Some(mask) = mask {
+        let (w, h) = mask.size();
+        let scale = (910. / w as f32).min(682. / h as f32);
+        let (w, h) = (w as f32 * scale, h as f32 * scale);
+        ui.column()
+            .opacity(0.6)
+            .pl((910. - w) / 2.)
+            .pt((682. - h) / 2.)
+            .children(|ui| {
+                ui.image(mask).size(w, h);
+            });
+    }
+    ui.canvas(Sizing::FILL, Sizing::FILL).paint(|p| {
+        card_surfaces(p, theme);
+        highlight(p, Rect::new(0., 0., 910., 682.));
     });
 }
 

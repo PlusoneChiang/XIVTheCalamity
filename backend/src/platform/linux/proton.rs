@@ -197,6 +197,8 @@ fn sanitize_environment(command: &mut Command) {
         "PYTHONPATH",
         "ARGV0",
         "GSETTINGS_SCHEMA_DIR",
+        "GIO_MODULE_DIR",
+        "WEBKIT_INJECTED_BUNDLE_PATH",
         "OWD",
         "SteamAppId",
         "SteamGameId",
@@ -217,10 +219,12 @@ fn sanitize_environment(command: &mut Command) {
             command.env_remove(name);
         }
     }
+    let appdir = std::env::var_os("APPDIR");
     for name in ["PATH", "XDG_DATA_DIRS"] {
         if let Some(value) = std::env::var_os(name) {
             let entries = std::env::split_paths(&value).filter(|part| {
-                !part.to_string_lossy().contains(".mount_")
+                !appdir.as_ref().is_some_and(|dir| part.starts_with(dir))
+                    && !part.to_string_lossy().contains(".mount_")
                     && !part.to_string_lossy().contains("/tmp/.mount")
             });
             if let Ok(filtered) = std::env::join_paths(entries) {

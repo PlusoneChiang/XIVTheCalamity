@@ -365,15 +365,29 @@ fn install(bytes: &[u8]) -> Result<()> {
             && path.extension().is_some_and(|ext| ext == "AppImage"),
         "無效的 AppImage 路徑"
     );
-    let mut file = tempfile::NamedTempFile::new_in(path.parent().context("找不到安裝目錄")?)?;
+    let parent = path.parent().context("找不到安裝目錄")?;
+    let mut file = tempfile::NamedTempFile::new_in(parent)?;
     file.write_all(bytes)?;
     file.as_file()
         .set_permissions(std::fs::Permissions::from_mode(0o755))?;
     file.as_file().sync_all()?;
     drop(file.persist(&path)?);
-    std::process::Command::new(path)
+    let mut restart = std::process::Command::new(&path);
+    // Do not retain the old AppImage mount after replacing the executable.
+    if let (Some(appdir), Some(dirs)) = (
+        std::env::var_os("APPDIR"),
+        std::env::var_os("XDG_DATA_DIRS"),
+    ) {
+        let dirs = std::env::split_paths(&dirs).filter(|dir| !dir.starts_with(&appdir));
+        restart.env("XDG_DATA_DIRS", std::env::join_paths(dirs)?);
+    }
+    restart
+        .current_dir(parent)
         .env_remove("APPIMAGE")
         .env_remove("APPDIR")
+        .env_remove("GSETTINGS_SCHEMA_DIR")
+        .env_remove("GIO_MODULE_DIR")
+        .env_remove("WEBKIT_INJECTED_BUNDLE_PATH")
         .spawn()?;
     Ok(())
 }

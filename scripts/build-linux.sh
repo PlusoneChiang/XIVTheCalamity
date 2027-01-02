@@ -45,15 +45,43 @@ if ! pkg-config --exists webkit2gtk-4.1; then
     exit 1
 fi
 
+fetch_tool() {
+    set -e  # command substitutions otherwise clear errexit
+    local name=$1 url=$2 sha=$3
+    local tool="$TARGET_DIR/tools/$name-$sha"
+    if [[ ! -f "$tool" ]] || ! echo "$sha  $tool" | sha256sum --check --status; then
+        printf '下載並驗證 %s…\n' "$name" >&2
+        download="$(mktemp "$TARGET_DIR/tools/$name.XXXXXXXX")"
+        trap 'rm -f "$download"' EXIT
+        curl -fsSL --retry 3 "$url" -o "$download"
+        echo "$sha  $download" | sha256sum --check >&2
+        mv -f "$download" "$tool"
+        trap - EXIT
+    fi
+    chmod +x "$tool"
+    printf '%s' "$tool"
+}
+
+if "$appimage"; then
+    mkdir -p "$TARGET_DIR/tools"
+    tool=$(fetch_tool appimagetool \
+        https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage \
+        e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03)
+    deploy=$(fetch_tool linuxdeploy \
+        https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage \
+        c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d)
+fi
+
 cargo build --manifest-path "$MANIFEST" --release --locked --target "$TARGET" --target-dir "$TARGET_DIR"
 if "$appimage"; then
-    command -v appimagetool >/dev/null || { echo "Install appimagetool or use --native." >&2; exit 1; }
     VERSION="$(awk -F'"' '/^version = / { print $2; exit }' "$MANIFEST")"
     APP="$OUTPUT_DIR/XIVTheCalamity_${VERSION}_amd64.AppImage"
     mkdir -p "$OUTPUT_DIR"
     appdir="$(mktemp -d "$BUILD_DIR/AppDir.XXXXXXXX")"
     trap 'rm -rf "$appdir"' EXIT
-    install -m755 "$BUILD_DIR/xivthecalamity" "$appdir/AppRun"
+    install -Dm755 "$BUILD_DIR/xivthecalamity" "$appdir/usr/bin/XIVTheCalamity"
+    bash scripts/bundle-linux.sh "$appdir" "$deploy"
+    install -m755 scripts/linux-AppRun "$appdir/AppRun"
     cp frontend/build/icons/256x256.png "$appdir/xivthecalamity.png"
     cat > "$appdir/xivthecalamity.desktop" <<'DESKTOP'
 [Desktop Entry]
@@ -63,7 +91,11 @@ Type=Application
 Icon=xivthecalamity
 Categories=Game;
 DESKTOP
-    ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 appimagetool "$appdir" "$APP"
+    chmod -R a+rX "$appdir"
+    ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$tool" "$appdir" "$APP"
+    # An interactive launch uses exec, which would bypass the EXIT trap.
+    rm -rf "$appdir"
+    trap - EXIT
 else
     install -D -m 755 "$BUILD_DIR/xivthecalamity" "$APP"
 fi
