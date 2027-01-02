@@ -403,144 +403,135 @@ impl Settings {
             self.tab = 2;
         }
         let mut result = None;
-        ui.column().pl(10).pt(42).children(|ui| {
-            let ink = Color::hex(if current_theme == 1 {
-                0x252537
-            } else {
-                0xffffff
-            });
-            ui.column()
-                .w(540)
-                .h(630)
-                .rounded(super::RADIUS)
-                .overflow_hidden()
-                .gap(0)
-                .text_color(ink)
-                .children(|ui| {
-                let Some((mut effective, profiles)) = self.data.clone() else {
-                    ui.text(self.message.as_deref().unwrap_or("無法載入設定"));
-                    if ui.button("重試").clicked() {
-                        self.message = None;
-                        ui.request_repaint();
-                    }
-                    return;
-                };
-                let enabled = editable && self.job.is_none();
-                config::merge(&mut effective, self.pending.clone());
-                if effective["launcher"]["developmentMode"] != true {
-                    effective["launcher"]["enablePreRelease"] = json!(false);
-                    effective["dalamud"]["useLatestPreRelease"] = json!(false);
+        let ink = Color::hex(if current_theme == 1 {
+            0x252537
+        } else {
+            0xffffff
+        });
+        ui.column().fill().gap(0).text_color(ink).children(|ui| {
+            let Some((mut effective, profiles)) = self.data.clone() else {
+                ui.text(self.message.as_deref().unwrap_or("無法載入設定"));
+                if ui.button("重試").clicked() {
+                    self.message = None;
+                    ui.request_repaint();
                 }
-                let english = effective["launcher"]["language"] == "en-US";
-                let label = translate(english);
-                let active = profiles["active"].as_str().unwrap_or("default");
-                let mut change = Ok(false);
-                let mut saved = None;
-                let (body, inactive) = self.tabs(ui, show_dalamud, current_theme, label, ink);
-                ui.column().w(540).h(540).bg(Color::hex(body)).pl(20).pt(16).children(|ui| {
-                        ui.key(self.tab, |ui| {
-                            ui.scroll().w(504).h(508).children(|ui| {
-                                ui.column().w(CONTENT).gap(20).children(|ui| match self.tab {
-                                    0 => self.global(
-                                        ui,
-                                        root,
-                                        &effective,
-                                        enabled,
-                                        label,
-                                        &mut change,
-                                    ),
-                                    1 => {
-                                        change = self.profiles(ui, root, &profiles, enabled, label, current_theme)
-                                    }
-                                    2 => {
-                                        change = self.general(ui, root, &effective, enabled, label, current_theme)
-                                    }
-                                    3 => self.dalamud(ui, root, active, &effective, enabled),
-                                    4 => self.compatibility(ui, root, &effective, enabled),
-                                    _ => change = self.about(ui, label),
-                                });
+                return;
+            };
+            let enabled = editable && self.job.is_none();
+            config::merge(&mut effective, self.pending.clone());
+            if effective["launcher"]["developmentMode"] != true {
+                effective["launcher"]["enablePreRelease"] = json!(false);
+                effective["dalamud"]["useLatestPreRelease"] = json!(false);
+            }
+            let english = effective["launcher"]["language"] == "en-US";
+            let label = translate(english);
+            let active = profiles["active"].as_str().unwrap_or("default");
+            let mut change = Ok(false);
+            let mut saved = None;
+            let (body, inactive) = self.tabs(ui, show_dalamud, current_theme, label, ink);
+            ui.column().w(540).h(540).bg(Color::hex(body)).pl(20).pt(16).children(|ui| {
+                    ui.key(self.tab, |ui| {
+                        ui.scroll().w(504).h(508).children(|ui| {
+                            ui.column().w(CONTENT).gap(20).children(|ui| match self.tab {
+                                0 => self.global(
+                                    ui,
+                                    root,
+                                    &effective,
+                                    enabled,
+                                    label,
+                                    &mut change,
+                                ),
+                                1 => {
+                                    change = self.profiles(ui, root, &profiles, enabled, label, current_theme)
+                                }
+                                2 => {
+                                    change = self.general(ui, root, &effective, enabled, label, current_theme)
+                                }
+                                3 => self.dalamud(ui, root, active, &effective, enabled),
+                                4 => self.compatibility(ui, root, &effective, enabled),
+                                _ => change = self.about(ui, label),
                             });
                         });
-                });
-                ui.row()
-                    .w(540).h(52).px(20).bg(Color::hex(inactive))
-                    .gap(12)
-                    .items_center()
-                    .children(|ui| {
-                        ui.column().w(Sizing::FILL).children(|ui| {
-                            if let Some(message) = &self.message {
-                                ui.text(message).text_size(12).line_clamp(2);
-                            }
-                        });
-                        if ui
-                            .button(label("取消", "Cancel"))
-                            .outline()
-                            .disabled(self.busy())
-                            .clicked()
-                        {
-                            self.refresh();
-                            self.close_requested = true;
-                            ui.request_repaint();
-                            return;
-                        }
-                        let apply = ui
-                            .button(label("套用", "Apply"))
-                            .outline()
-                            .disabled(!enabled)
-                            .clicked();
-                        let save = ui
-                            .button(label("儲存", "Save"))
-                            .primary()
-                            .disabled(!enabled)
-                            .clicked();
-                        if apply || save {
-                            #[cfg(target_os = "macos")]
-                            let updates_wine = self.pending.get("wine").is_some();
-                            match self.apply(root, active, english) {
-                                Ok(true) => {
-                                    change = Ok(true);
-                                    saved = Some(save);
-                                    self.close_requested = save;
-                                    #[cfg(target_os = "macos")]
-                                    if updates_wine && !self.wine_pending {
-                                        let root = root.to_owned();
-                                        let active = active.to_owned();
-                                        self.spawn(ui, move || {
-                                            let cfg = config::load(&root, &active)?;
-                                            if xivthecalamity::platform::environment::ensure_wine_ready(&root, &cfg).is_err() {
-                                                return Ok(label("已儲存，將在準備 Wine 環境時套用", "Saved. Changes will apply when Wine is prepared.").into());
-                                            }
-                                            xivthecalamity::platform::environment::apply_settings(&root,&cfg)
-                                                .context(label("Wine 設定套用失敗","Failed to apply Wine settings"))?;
-                                            Ok(label("設定已套用", "Settings applied").into())
-                                        });
-                                    }
-                                }
-                                Ok(false) => {}
-                                Err(error) => change = Err(error),
-                            }
+                    });
+            });
+            ui.row()
+                .w(540).h(52).px(20).bg(Color::hex(inactive))
+                .gap(12)
+                .items_center()
+                .children(|ui| {
+                    ui.column().w(Sizing::FILL).children(|ui| {
+                        if let Some(message) = &self.message {
+                            ui.text(message).text_size(12).line_clamp(2);
                         }
                     });
-                match change {
-                    Ok(true) => {
-                        self.data = None;
-                        self.profile_accounts = None;
-                        result = Some(current_theme);
-                        if !self.busy() {
-                            self.message = Some(if saved == Some(false) {
-                                label("設定已套用", "Settings applied")
-                            } else {
-                                label("設定已儲存", "Settings saved")
-                            }.into());
-                        }
+                    if ui
+                        .button(label("取消", "Cancel"))
+                        .outline()
+                        .disabled(self.busy())
+                        .clicked()
+                    {
+                        self.refresh();
+                        self.close_requested = true;
                         ui.request_repaint();
+                        return;
                     }
-                    Ok(false) => {}
-                    Err(error) => {
-                        self.notice(ui, Kind::Error, error.to_string());
+                    let apply = ui
+                        .button(label("套用", "Apply"))
+                        .outline()
+                        .disabled(!enabled)
+                        .clicked();
+                    let save = ui
+                        .button(label("儲存", "Save"))
+                        .primary()
+                        .disabled(!enabled)
+                        .clicked();
+                    if apply || save {
+                        #[cfg(target_os = "macos")]
+                        let updates_wine = self.pending.get("wine").is_some();
+                        match self.apply(root, active, english) {
+                            Ok(true) => {
+                                change = Ok(true);
+                                saved = Some(save);
+                                self.close_requested = save;
+                                #[cfg(target_os = "macos")]
+                                if updates_wine && !self.wine_pending {
+                                    let root = root.to_owned();
+                                    let active = active.to_owned();
+                                    self.spawn(ui, move || {
+                                        let cfg = config::load(&root, &active)?;
+                                        if xivthecalamity::platform::environment::ensure_wine_ready(&root, &cfg).is_err() {
+                                            return Ok(label("已儲存，將在準備 Wine 環境時套用", "Saved. Changes will apply when Wine is prepared.").into());
+                                        }
+                                        xivthecalamity::platform::environment::apply_settings(&root,&cfg)
+                                            .context(label("Wine 設定套用失敗","Failed to apply Wine settings"))?;
+                                        Ok(label("設定已套用", "Settings applied").into())
+                                    });
+                                }
+                            }
+                            Ok(false) => {}
+                            Err(error) => change = Err(error),
+                        }
                     }
+                });
+            match change {
+                Ok(true) => {
+                    self.data = None;
+                    self.profile_accounts = None;
+                    result = Some(current_theme);
+                    if !self.busy() {
+                        self.message = Some(if saved == Some(false) {
+                            label("設定已套用", "Settings applied")
+                        } else {
+                            label("設定已儲存", "Settings saved")
+                        }.into());
+                    }
+                    ui.request_repaint();
                 }
-            });
+                Ok(false) => {}
+                Err(error) => {
+                    self.notice(ui, Kind::Error, error.to_string());
+                }
+            }
         });
         result
     }
@@ -1909,8 +1900,9 @@ fn settings_columns_align_and_draft_waits_for_apply() {
 
     impl cpui::App for Panel {
         fn ui(&mut self, ui: &mut Ui<'_>) {
-            self.settings
-                .show(ui, &self.root, 0, true, self.show_dalamud);
+            super::left_panel(ui, |ui| {
+                self.settings.show(ui, &self.root, 0, true, self.show_dalamud);
+            });
         }
     }
 
@@ -2074,7 +2066,9 @@ fn profile_prompt_is_centered_in_launcher() {
     struct Panel(Settings, std::path::PathBuf);
     impl cpui::App for Panel {
         fn ui(&mut self, ui: &mut Ui) {
-            self.0.show(ui, &self.1, 0, true, false);
+            super::left_panel(ui, |ui| {
+                self.0.show(ui, &self.1, 0, true, false);
+            });
         }
     }
     let dir = tempfile::tempdir().unwrap();

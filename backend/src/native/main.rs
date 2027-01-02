@@ -41,6 +41,7 @@ use wry::{
 use xivthecalamity::config;
 
 const RADIUS: f32 = 16.;
+const FRAME_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 60);
 // AppKit uses points, while Windows and Linux use 96 logical pixels per inch.
 const TITLE_FONT: Font = Font::ui(14.);
 const APP_TITLE: &str = concat!("XIVTheCalamity v", env!("CARGO_PKG_VERSION"));
@@ -820,7 +821,7 @@ impl App for Launcher {
             self.opening = active;
         }
         if active || expand > 0. {
-            ui.request_repaint_after(Duration::from_secs_f64(1. / 30.));
+            ui.request_repaint_after(FRAME_INTERVAL);
         } else if matches!(stage, Some(Stage::Starting)) {
             ui.request_repaint_after(Duration::from_millis(50));
         } else if self.job.is_some() {
@@ -852,7 +853,7 @@ impl App for Launcher {
                 }
                 ui.canvas(Sizing::FILL, Sizing::FILL).paint(|p| {
                     card_surfaces(p, self.theme);
-                    window_highlight(p);
+                    highlight(p, Rect::new(0., 0., 910., 682.));
                 });
                 let menu_label = if self.page == Page::News {
                     tr("設定", "Settings")
@@ -964,7 +965,7 @@ impl App for Launcher {
                 self.blur
                     .sync_mask(ui, self.theme, self.masks[self.theme].as_ref());
                 let editable = !self.busy() && !self.login.busy.get();
-                match self.page {
+                left_panel(ui, |ui| match self.page {
                     Page::News => {
                         self.news.show(ui, self.theme, self.english);
                     }
@@ -988,7 +989,10 @@ impl App for Launcher {
                             testing = self.job.as_ref().is_some_and(|job| job.test_launch);
                         }
                     }
-                }
+                });
+                ui.canvas(Sizing::FILL, Sizing::FILL)
+                    .pointer_events_none()
+                    .paint(|p| highlight(p, LEFT_CARD));
                 if testing {
                     test_overlay(ui, english, elapsed);
                     return;
@@ -1052,7 +1056,7 @@ fn test_feedback(result: anyhow::Result<Outcome>, english: bool) -> Option<(noti
 }
 
 fn test_overlay(ui: &mut Ui, english: bool, elapsed: Duration) {
-    ui.request_repaint_after(Duration::from_secs_f64(1. / 30.));
+    ui.request_repaint_after(FRAME_INTERVAL);
     notice::backdrop(ui, 0.72);
     ui.column()
         .fill()
@@ -1134,14 +1138,18 @@ fn soft_shadow(p: &mut cpui::Painter, bounds: Rect, radius: f32, spread: f32) {
     }
 }
 
-fn window_highlight(p: &mut cpui::Painter) {
-    let bounds = Rect::new(0., 0., 910., 682.);
+fn highlight(p: &mut cpui::Painter, bounds: Rect) {
     let white = Color::hex(0xffffff);
     // A narrow reflection over a faint inner glow, lit from the upper left.
     for (inset, intensity) in [(3., 0.08), (1., 0.58)] {
         let mut rim = cpui::Path::new();
         rim.rounded_rect(bounds, RADIUS).rounded_rect(
-            Rect::new(inset, inset, 910. - 2. * inset, 682. - 2. * inset),
+            Rect::new(
+                bounds.x + inset,
+                bounds.y + inset,
+                bounds.w - 2. * inset,
+                bounds.h - 2. * inset,
+            ),
             RADIUS - inset,
         );
         p.fill_path_gradient(
@@ -1158,10 +1166,23 @@ fn window_highlight(p: &mut cpui::Painter) {
     }
 }
 
+const LEFT_CARD: Rect = Rect::new(10., 42., 540., 630.);
+
+fn left_panel(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
+    ui.column().pl(LEFT_CARD.x).pt(LEFT_CARD.y).children(|ui| {
+        ui.column()
+            .w(LEFT_CARD.w)
+            .h(LEFT_CARD.h)
+            .rounded(RADIUS)
+            .overflow_hidden()
+            .gap(0)
+            .children(content);
+    });
+}
+
 fn card_surfaces(p: &mut cpui::Painter, theme: usize) {
-    let left = Rect::new(10., 42., 540., 630.);
     let right = Rect::new(560., 42., 340., 630.);
-    soft_shadow(p, left, RADIUS, 1.);
+    soft_shadow(p, LEFT_CARD, RADIUS, 1.);
     soft_shadow(p, right, RADIUS, 1.);
     let bg = match theme {
         0 => Color::hex(0x595959).alpha(0.4),
@@ -1482,7 +1503,8 @@ fn window_highlight_follows_the_rounded_edge() {
         fn ui(&mut self, ui: &mut Ui) {
             ui.canvas(910., 682.).paint(|p| {
                 background(p, self.0);
-                window_highlight(p);
+                highlight(p, LEFT_CARD);
+                highlight(p, Rect::new(0., 0., 910., 682.));
             });
         }
     }
@@ -1493,6 +1515,10 @@ fn window_highlight_follows_the_rounded_edge() {
             ctx.frame(&mut target, &mut Frame(theme));
             let image = target.snapshot();
             let alpha = |x: usize, y: usize| image.pixels[(y * 910 * scale + x) * scale] >> 24;
+            assert!(alpha(280, 42) > alpha(280, 671));
+            assert!(alpha(10, 350) > alpha(549, 350));
+            assert!(alpha(549, 350) > alpha(280, 350));
+            assert_eq!(alpha(10, 42), alpha(280, 350));
             assert!(alpha(455, 0) > alpha(455, 681));
             assert!(alpha(0, 341) > alpha(909, 341));
             assert!(alpha(455, 681) > alpha(455, 341));

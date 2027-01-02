@@ -145,178 +145,173 @@ impl News {
             badge,
             outline,
         ] = PALETTES[theme].map(Color::hex);
-        ui.column().pl(10).pt(42).children(|ui| {
-            ui.column()
-                .w(540)
-                .h(630)
-                .p(20)
-                .gap(14)
-                .rounded(16)
-                .border(1, border)
-                .bg(bg.alpha(if theme == 2 { 0.75 } else { 1. }))
-                .text_color(ink)
-                .children(|ui| {
-                    if self.feed.is_none() {
-                        ui.text(if self.failed {
-                            tr(
-                                "目前無法載入官方公告。",
-                                "Official announcements are currently unavailable.",
-                            )
-                        } else {
-                            tr("載入官方公告中…", "Loading official announcements…")
-                        });
-                        if self.failed && ui.button(tr("重新整理", "Retry")).clicked() {
-                            self.start();
-                        }
-                        return;
+        ui.column()
+            .fill()
+            .p(21)
+            .gap(14)
+            .bg(bg.alpha(if theme == 2 { 0.75 } else { 1. }))
+            .text_color(ink)
+            .children(|ui| {
+                if self.feed.is_none() {
+                    ui.text(if self.failed {
+                        tr(
+                            "目前無法載入官方公告。",
+                            "Official announcements are currently unavailable.",
+                        )
+                    } else {
+                        tr("載入官方公告中…", "Loading official announcements…")
+                    });
+                    if self.failed && ui.button(tr("重新整理", "Retry")).clicked() {
+                        self.start();
                     }
-                    self.carousel(ui);
-                    let feed = self.feed.as_ref().unwrap();
-                    let categories = ["最新", "活動", "更新", "維護", "其他"];
-                    let mut changed = false;
-                    ui.row()
-                        .w(498)
-                        .h(36)
-                        .p(4)
-                        .gap(4)
-                        .rounded(8)
-                        .bg(surface)
-                        .children(|ui| {
-                            for (index, name) in categories.iter().enumerate() {
-                                let name = tr(
-                                    *name,
-                                    ["Latest", "Events", "Updates", "Service", "Other"][index],
-                                );
-                                let active = index == self.category;
-                                let (click, _) = button(ui, 94.8, 28., name, |p| {
-                                    if active || p.response().hovered() {
-                                        p.rounded(
-                                            Rect::new(0., 0., 94.8, 28.),
-                                            5.,
-                                            if active { selected } else { hover },
-                                        );
-                                    }
-                                    let font = if active {
-                                        Font::ui(14.).bold()
-                                    } else {
-                                        Font::ui(14.)
-                                    };
-                                    p.text(
-                                        font,
-                                        ((94.8 - p.measure(font, name)) / 2., 5.),
-                                        name,
-                                        if active { accent } else { muted },
-                                    );
-                                });
-                                if click {
-                                    self.category = index;
-                                    changed = true;
-                                }
-                            }
-                        });
-                    let height = if self.banners.is_empty() { 492 } else { 312 };
-                    let (_, area) = ui.scroll().w(498).h(height).children_with_response(|ui| {
-                        let mut matched = false;
-                        for item in feed["items"]
-                            .as_array()
-                            .into_iter()
-                            .flatten()
-                            .filter(|item| {
-                                self.category == 0 || item["category"] == categories[self.category]
-                            })
-                            .take(if self.category == 0 { 10 } else { usize::MAX })
-                        {
-                            let (Some(title), Some(link)) =
-                                (item["title"].as_str(), item["url"].as_str())
-                            else {
-                                continue;
-                            };
-                            let pinned = item["isPinned"] == true;
-                            let date = item["date"].as_str().unwrap_or("");
-                            let category = item["category"].as_str().unwrap_or("");
-                            let label = format!(
-                                "{date} {category} {}{title}",
-                                if pinned { "置頂 " } else { "" }
+                    return;
+                }
+                self.carousel(ui);
+                let feed = self.feed.as_ref().unwrap();
+                let categories = ["最新", "活動", "更新", "維護", "其他"];
+                let mut changed = false;
+                ui.row()
+                    .w(498)
+                    .h(36)
+                    .p(4)
+                    .gap(4)
+                    .rounded(8)
+                    .bg(surface)
+                    .children(|ui| {
+                        for (index, name) in categories.iter().enumerate() {
+                            let name = tr(
+                                *name,
+                                ["Latest", "Events", "Updates", "Service", "Other"][index],
                             );
-                            let (click, row) = button(ui, 490., 31., &label, |p| {
-                                let hot = p.response().hovered() || p.response().focused();
-                                if hot {
-                                    p.rect(Rect::new(0., 0., 490., 31.), hover);
-                                }
-                                if matched {
-                                    p.rect(Rect::new(0., 0., 490., 1.), border);
-                                }
-                                p.text(Font::ui(12.), (0., 8.), date, muted);
-                                p.text(Font::ui(12.), (82., 8.), category, muted);
-                                if pinned {
-                                    p.rounded(Rect::new(118., 6., 30., 19.), 3., outline);
-                                    p.rounded(Rect::new(119., 7., 28., 17.), 2., badge);
-                                    p.text(Font::ui(12.), (121., 8.), tr("置頂", "Top"), accent);
-                                }
-                                let x = if pinned { 154. } else { 118. };
-                                let font = Font::ui(14.);
-                                let mut caption = title;
-                                if p.measure(font, title) > 489. - x {
-                                    let max = 489. - x - p.measure(font, "…");
-                                    let mut fit = 0;
-                                    for (i, _) in title.char_indices().skip(1) {
-                                        if p.measure(font, &title[..i]) > max {
-                                            break;
-                                        }
-                                        fit = i;
-                                    }
-                                    caption = &title[..fit];
-                                    p.text(
-                                        font,
-                                        (x + p.measure(font, caption), 6.),
-                                        "…",
-                                        if hot { accent } else { ink },
+                            let active = index == self.category;
+                            let (click, _) = button(ui, 94.8, 28., name, |p| {
+                                if active || p.response().hovered() {
+                                    p.rounded(
+                                        Rect::new(0., 0., 94.8, 28.),
+                                        5.,
+                                        if active { selected } else { hover },
                                     );
                                 }
-                                p.text(font, (x, 6.), caption, if hot { accent } else { ink });
+                                let font = if active {
+                                    Font::ui(14.).bold()
+                                } else {
+                                    Font::ui(14.)
+                                };
+                                p.text(
+                                    font,
+                                    ((94.8 - p.measure(font, name)) / 2., 5.),
+                                    name,
+                                    if active { accent } else { muted },
+                                );
                             });
-                            ui.tooltip(&row, title);
-                            matched = true;
+                            if click {
+                                self.category = index;
+                                changed = true;
+                            }
+                        }
+                    });
+                let height = if self.banners.is_empty() { 492 } else { 312 };
+                let (_, area) = ui.scroll().w(498).h(height).children_with_response(|ui| {
+                    let mut matched = false;
+                    for item in feed["items"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|item| {
+                            self.category == 0 || item["category"] == categories[self.category]
+                        })
+                        .take(if self.category == 0 { 10 } else { usize::MAX })
+                    {
+                        let (Some(title), Some(link)) =
+                            (item["title"].as_str(), item["url"].as_str())
+                        else {
+                            continue;
+                        };
+                        let pinned = item["isPinned"] == true;
+                        let date = item["date"].as_str().unwrap_or("");
+                        let category = item["category"].as_str().unwrap_or("");
+                        let label = format!(
+                            "{date} {category} {}{title}",
+                            if pinned { "置頂 " } else { "" }
+                        );
+                        let (click, row) = button(ui, 490., 31., &label, |p| {
+                            let hot = p.response().hovered() || p.response().focused();
+                            if hot {
+                                p.rect(Rect::new(0., 0., 490., 31.), hover);
+                            }
+                            if matched {
+                                p.rect(Rect::new(0., 0., 490., 1.), border);
+                            }
+                            p.text(Font::ui(12.), (0., 8.), date, muted);
+                            p.text(Font::ui(12.), (82., 8.), category, muted);
+                            if pinned {
+                                p.rounded(Rect::new(118., 6., 30., 19.), 3., outline);
+                                p.rounded(Rect::new(119., 7., 28., 17.), 2., badge);
+                                p.text(Font::ui(12.), (121., 8.), tr("置頂", "Top"), accent);
+                            }
+                            let x = if pinned { 154. } else { 118. };
+                            let font = Font::ui(14.);
+                            let mut caption = title;
+                            if p.measure(font, title) > 489. - x {
+                                let max = 489. - x - p.measure(font, "…");
+                                let mut fit = 0;
+                                for (i, _) in title.char_indices().skip(1) {
+                                    if p.measure(font, &title[..i]) > max {
+                                        break;
+                                    }
+                                    fit = i;
+                                }
+                                caption = &title[..fit];
+                                p.text(
+                                    font,
+                                    (x + p.measure(font, caption), 6.),
+                                    "…",
+                                    if hot { accent } else { ink },
+                                );
+                            }
+                            p.text(font, (x, 6.), caption, if hot { accent } else { ink });
+                        });
+                        ui.tooltip(&row, title);
+                        matched = true;
+                        if click {
+                            self.open_failed = !open(link);
+                        }
+                    }
+                    if !matched {
+                        ui.text(tr(
+                            "目前沒有可顯示的公告。",
+                            "No announcements are available.",
+                        ))
+                        .text_color(muted);
+                    }
+                });
+                if changed {
+                    ui.set_scroll_offset(&area, 0);
+                    ui.request_repaint();
+                }
+                ui.column().w(498).h(32).children(|ui| {
+                    ui.row().w(498).h(1).bg(border).children(|_| {});
+                    ui.row().w(498).h(30).children(|ui| {
+                        if self.open_failed {
+                            ui.text(tr("無法開啟瀏覽器", "Could not open browser"));
+                        }
+                        ui.spacer();
+                        if let Some(link) = feed["moreUrl"].as_str() {
+                            let (click, _) = button(ui, 84., 30., "更多公告", |p| {
+                                p.text(
+                                    Font::ui(14.),
+                                    (8., 6.),
+                                    tr("更多公告 ›", "More ›"),
+                                    accent,
+                                );
+                            });
                             if click {
                                 self.open_failed = !open(link);
                             }
                         }
-                        if !matched {
-                            ui.text(tr(
-                                "目前沒有可顯示的公告。",
-                                "No announcements are available.",
-                            ))
-                            .text_color(muted);
-                        }
-                    });
-                    if changed {
-                        ui.set_scroll_offset(&area, 0);
-                        ui.request_repaint();
-                    }
-                    ui.column().w(498).h(32).children(|ui| {
-                        ui.row().w(498).h(1).bg(border).children(|_| {});
-                        ui.row().w(498).h(30).children(|ui| {
-                            if self.open_failed {
-                                ui.text(tr("無法開啟瀏覽器", "Could not open browser"));
-                            }
-                            ui.spacer();
-                            if let Some(link) = feed["moreUrl"].as_str() {
-                                let (click, _) = button(ui, 84., 30., "更多公告", |p| {
-                                    p.text(
-                                        Font::ui(14.),
-                                        (8., 6.),
-                                        tr("更多公告 ›", "More ›"),
-                                        accent,
-                                    );
-                                });
-                                if click {
-                                    self.open_failed = !open(link);
-                                }
-                            }
-                        });
                     });
                 });
-        });
+            });
     }
 
     fn carousel(&mut self, ui: &mut Ui<'_>) {
@@ -363,7 +358,7 @@ impl News {
                     if t >= 1. {
                         self.slide = None
                     } else {
-                        ui.request_repaint_after(Duration::from_secs_f64(1. / 30.));
+                        ui.request_repaint_after(super::FRAME_INTERVAL);
                     }
                 } else {
                     draw(current, 0., 1.);
@@ -495,7 +490,7 @@ fn carousel_controls_do_not_open_the_link() {
     struct View(News);
     impl cpui::App for View {
         fn ui(&mut self, ui: &mut Ui<'_>) {
-            self.0.show(ui, 0, false);
+            super::left_panel(ui, |ui| self.0.show(ui, 0, false));
         }
     }
     let mut view = View(News {
